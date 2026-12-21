@@ -14,7 +14,7 @@ export function readConfig() {
   return existsSync(configFile()) ? JSON.parse(readFileSync(configFile(), 'utf8')) : null;
 }
 
-function requireBoard() {
+export function requireBoard() {
   const config = readConfig();
   if (!config) throw new Error('There is no board yet. Run: flow board init');
   return config;

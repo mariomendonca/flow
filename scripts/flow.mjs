@@ -4,17 +4,25 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { parseFrontmatter } from './lib/frontmatter.mjs';
 import { parseCard, checkCard } from './lib/card.mjs';
+import { createCard, placeCard } from './lib/issues.mjs';
 import { COLUMNS, initBoard, listBoard, readConfig } from './lib/board.mjs';
 
 const HELP = `Usage:
   flow board init
   flow status [--repo <owner/name>]
-  flow card check <file> [--dir <project>]`;
+  flow card check <file> [--dir <project>]
+  flow card create <file> --status Ready|Ideas [--dir <project>] [--dry-run]
+  flow card place <issue-url> --status <column> [--dir <project>]`;
 
 function maxLines(dir) {
   const file = join(dir, 'docs/flow.md');
   const value = existsSync(file) && Number(parseFrontmatter(readFileSync(file, 'utf8')).data.max_lines);
   return value || undefined;
+}
+
+function readCard(file) {
+  if (!file) throw new Error(HELP);
+  return parseCard(readFileSync(file, 'utf8'));
 }
 
 function fail(lines) {
@@ -39,16 +47,29 @@ const commands = {
     console.log(`\nBoard: ${readConfig().url}`);
   },
   'card check'([file], { dir }) {
-    const problems = checkCard(parseCard(readFileSync(file, 'utf8')), { maxLines: maxLines(dir) });
+    const problems = checkCard(readCard(file), { maxLines: maxLines(dir) });
     if (problems.length) fail(problems);
     else console.log('ok');
+  },
+  'card create'([file], { status, dir, 'dry-run': dryRun }) {
+    console.log(createCard(readCard(file), { status, dir, dryRun, maxLines: maxLines(dir) }));
+  },
+  'card place'([url], { status, dir }) {
+    if (!url) throw new Error(HELP);
+    placeCard(url, { status, maxLines: maxLines(dir) });
+    console.log(`Moved to ${status}`);
   },
 };
 
 try {
   const { values, positionals } = parseArgs({
     allowPositionals: true,
-    options: { dir: { type: 'string', default: '.' }, repo: { type: 'string' } },
+    options: {
+      dir: { type: 'string', default: '.' },
+      repo: { type: 'string' },
+      status: { type: 'string' },
+      'dry-run': { type: 'boolean' },
+    },
   });
   const name = [positionals.slice(0, 2).join(' '), positionals[0]].find((n) => Object.hasOwn(commands, n));
   if (name) commands[name](positionals.slice(name.split(' ').length), values);
