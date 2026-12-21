@@ -70,3 +70,11 @@ test('doctor takes a folder, and labels creates the missing ones', () => {
   assert.equal(l.run('labels').status, 0);
   assert.equal(l.commands().filter((c) => c.startsWith('label create')).length, 6);
 });
+
+test('doctor reports an old GitHub CLI', () => {
+  const w = project();
+  w.write('replies.json', JSON.stringify([{ match: '--version', out: 'gh version 2.96.0' }]));
+  const r = w.run('doctor');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /✗[^\n]*2\.97/);
+});

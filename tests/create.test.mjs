@@ -126,3 +126,47 @@ test('an unknown column is refused before any call', () => {
   assert.match(w.run('card', 'place', url, '--status', 'Nope').stderr, /no column "Nope"/);
   assert.deepEqual(w.calls(), []);
 });
+
+test('an old GitHub CLI is refused before anything is created', () => {
+  const w = world([{ match: '--version', out: 'gh version 2.96.0 (2026-07-01)' }, ...replies], { board: true });
+  const r = w.run('card', 'create', w.write('c.md', template), '--status', 'Ready');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /2\.97/);
+  assert.deepEqual(wrote(w), []);
+});
+
+test('an idea that would lose text is refused', () => {
+  const w = world(replies, { board: true });
+  const r = w.run('card', 'create', w.write('i.md', '---\ntitle: Dark mode\ntype: feature\n---\nPeople ask for it\n'), '--status', 'Ideas');
+  assert.match(r.stderr, /People ask for it/);
+  assert.deepEqual(wrote(w), []);
+});
+
+test('the finish command keeps the project folder', () => {
+  const w = world([{ match: 'item-add', code: 1, err: 'HTTP 502' }, ...replies], { board: true });
+  mkdirSync(join(w.dir, 'my shop'));
+  const dir = join(w.dir, 'my shop');
+  const r = w.run('card', 'create', w.write('c.md', template), '--status', 'Ready', '--dir', dir);
+  assert.ok(r.stderr.includes(`--status Ready --dir "${dir}"`), r.stderr);
+});
+
+const idea = { match: 'issue view', out: { labels: [{ name: 'flow' }, { name: 'fix' }, { name: 'help wanted' }] } };
+
+test('a saved idea becomes a full card in Ready', () => {
+  const w = world([idea, ...replies], { board: true });
+  const text = template.replace('risk: low', 'risk: high').replace('needs: 41, 42', 'needs:');
+  const r = w.run('card', 'update', url, w.write('c.md', text), '--status', 'Ready');
+  assert.equal(r.status, 0, r.stderr);
+  const edit = w.calls().find((c) => c.args.join(' ').startsWith('issue edit'));
+  assert.deepEqual(edit.args, ['issue', 'edit', url, '--title', parseCard(text).title, '--body-file', '-', '--add-label', 'flow,feature,risk:high,ui', '--remove-label', 'fix']);
+  assert.equal(edit.input, renderBody(parseCard(text)));
+  assert.ok(!w.commands().some((c) => c.startsWith('issue create')));
+  assert.ok(w.commands().includes(`project item-edit 7 --owner @me --url ${url} --field Status --value Ready`));
+});
+
+test('an update with a weak card changes nothing', () => {
+  const w = world([idea, ...replies], { board: true });
+  const r = w.run('card', 'update', url, w.write('c.md', template.replace('size: 180', 'size:')), '--status', 'Ready');
+  assert.match(r.stderr, /size is missing/);
+  assert.ok(!w.commands().some((c) => /issue edit|item-/.test(c)));
+});

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { world, COLUMNS } from './helpers.mjs';
 
 const project = { number: 7, title: 'Flow', url: 'https://github.com/users/me/projects/7', items: { totalCount: 0 } };
-const status = (names) => ({ fields: [{ id: 'T', name: 'Title' }, { id: 'F1', name: 'Status', options: names.map((name) => ({ name })) }] });
+const status = (names) => ({ fields: [{ id: 'T', name: 'Title' }, { id: 'F1', name: 'Status', options: names.map((name) => ({ id: `id-${name}`, name })) }] });
 const defaults = ['Todo', 'In Progress', 'Done'];
 const list = (...projects) => ({ match: 'project list', out: { projects } });
 
@@ -17,6 +17,7 @@ test('init creates the board with the six columns in order', () => {
   assert.match(mutation, /F1/);
   const positions = COLUMNS.map((c) => mutation.indexOf(`"${c}"`));
   assert.ok(positions.every((p, i) => p > (positions[i - 1] ?? 0)), mutation);
+  assert.match(mutation, /id: "id-Done", name: "Done"/, 'keeps the column GitHub moves closed issues to');
   assert.deepEqual(w.config(), { number: 7, url: project.url });
   assert.match(r.stdout, /projects\/7/);
 });
@@ -73,4 +74,10 @@ test('status groups cards by column, with Needs you first', () => {
   assert.ok(order.every((p, i) => p >= 0 && p > (order[i - 1] ?? -1)), r.stdout);
   assert.match(r.stdout, /D/);
   assert.doesNotMatch(w.run('status', '--repo', 'me/shop').stdout, /me\/other/);
+});
+
+test('a big board can be listed', () => {
+  const items = Array.from({ length: 400 }, (_, i) => ({ title: `Card ${i}`, status: 'Done', content: { body: 'x'.repeat(5000) } }));
+  const w = world([{ match: 'project item-list', out: { items } }], { board: true });
+  assert.match(w.run('status').stdout, /Done \(400\)/);
 });

@@ -5,14 +5,18 @@ export const MAX_LINES = 500;
 
 const REQUIRED = ['Why', 'Rules', 'Done when', 'Decided', 'Not now', 'Proof'];
 const MAY_BE_NONE = ['Decided', 'Not now'];
+const SECTIONS = [...REQUIRED, 'Open questions'].map((name) => name.toLowerCase());
 const MARKER = /<!-- flow-card (.*?) -->/;
+const NEEDS_LINE = /^\*\*Needs:\*\* #.*$/m;
 
 const isNone = (text) => /^[-*\s]*(none|nothing)?\.?\s*$/i.test(text);
 // Upper case only: "todo" is an ordinary word in Portuguese and Spanish.
 const isUndecided = (text) => /\b(TBD|TODO)\b/.test(text) || /^[-*\s]*(\?+|\.{3}|…)\s*$/m.test(text);
 
+// Returns the sections, plus a note for every piece of text that would otherwise be lost.
 function parseSections(body) {
   const sections = {};
+  const notes = [];
   let current = null;
   let inCode = false;
   for (const line of body.split('\n')) {
@@ -20,10 +24,13 @@ function parseSections(body) {
     const heading = !inCode && line.match(/^## +(.+?)\s*$/);
     if (heading) {
       current = heading[1].toLowerCase();
-      sections[current] = [];
+      if (!SECTIONS.includes(current)) notes.push(`"${heading[1]}" is not a card section`);
+      if (sections[current]) notes.push(`${heading[1]} appears twice: join them`);
+      sections[current] ??= [];
     } else if (current) sections[current].push(line);
+    else if (line.trim()) notes.push(`"${line.trim()}" is before the first section, so it would be lost`);
   }
-  return Object.fromEntries(Object.entries(sections).map(([name, lines]) => [name, lines.join('\n').trim()]));
+  return { notes, sections: Object.fromEntries(Object.entries(sections).map(([name, lines]) => [name, lines.join('\n').trim()])) };
 }
 
 // Entries that are not issue numbers stay as text so checkCard can report them.
@@ -32,6 +39,10 @@ const parseNeeds = (text = '') =>
 
 export function parseCard(text) {
   const { data, body } = parseFrontmatter(text);
+  // Outer quotes are YAML habit, not text. Quotes that belong to the words stay.
+  for (const key of Object.keys(data)) data[key] = data[key].replace(/^"([^"]*)"$|^'([^']*)'$/, (_, a, b) => a ?? b);
+  const { sections, notes } = parseSections(body);
+  if (!['true', 'false', '', undefined].includes(data.ui)) notes.push('ui must be true or false');
   return {
     title: data.title ?? '',
     type: data.type ?? '',
@@ -39,16 +50,27 @@ export function parseCard(text) {
     ui: data.ui === 'true',
     needs: parseNeeds(data.needs),
     size: /^\d+$/.test(data.size ?? '') ? Number(data.size) : null,
-    sections: parseSections(body),
+    sections,
+    notes,
   };
 }
 
-export function checkCard(card, { maxLines = MAX_LINES } = {}) {
+// Enough to save an idea: it can be found again and none of its text is lost.
+export function checkIdea(card) {
   const problems = [];
+  if (!card.title) problems.push('title is missing');
+  if (!TYPES.includes(card.type)) problems.push('type must be feature, fix or chore');
+  return [...problems, ...card.notes];
+}
+
+// Top-level list entries, each with the indented lines below it.
+const listItems = (text) => text.split(/^(?=(?:[-*+]|\d+[.)]) )/m).map((s) => s.trim()).filter((s) => /^([-*+]|\d+[.)]) /.test(s));
+const firstLine = (text) => text.split('\n')[0];
+
+export function checkCard(card, { maxLines = MAX_LINES } = {}) {
+  const problems = checkIdea(card);
   const add = (text) => problems.push(text);
 
-  if (!card.title) add('title is missing');
-  if (!TYPES.includes(card.type)) add('type must be feature, fix or chore');
   if (!['low', 'high'].includes(card.risk)) add('risk must be low or high');
   for (const need of card.needs) if (typeof need !== 'number') add(`needs must be issue numbers, not "${need}"`);
   if (!card.size) add('size is missing: estimate the changed production lines');
@@ -61,16 +83,31 @@ export function checkCard(card, { maxLines = MAX_LINES } = {}) {
     else if (isNone(text) && !(MAY_BE_NONE.includes(name) && text)) add(`${name} is empty`);
   }
 
-  const rules = [...(card.sections.rules ?? '').matchAll(/^\s*[-*]\s*(R\d+)\s*[:.]/gm)].map((m) => m[1]);
-  if (card.sections.rules && !rules.length) add('Rules must be a list like "- R1: ..."');
+  const ruleItems = listItems(card.sections.rules ?? '');
+  if (card.sections.rules && !ruleItems.length) add('Rules must be a list like "- R1: ..."');
+  const rules = [];
+  for (const item of ruleItems) {
+    const rule = item.match(/^\S+ +\**(R\d+)\**[:.]\**([\s\S]*)$/);
+    if (!rule) add(`"${firstLine(item)}" needs a rule number, like "- R1: ..."`);
+    else {
+      rules.push(rule[1]);
+      if (!rule[2].trim()) add(`${rule[1]} is empty`);
+    }
+  }
   for (const rule of new Set(rules.filter((r, i) => rules.indexOf(r) !== i))) add(`${rule} appears twice in Rules`);
 
   const done = card.sections['done when'] ?? '';
-  const items = done.split(/^\s*[-*] \[[ xX]\] /m).slice(1).map((s) => s.trim());
-  if (done && !items.length) add('Done when must be a checklist like "- [ ] ... (R1)"');
+  const doneItems = listItems(done);
+  if (done && !doneItems.length) add('Done when must be a checklist like "- [ ] ... (R1)"');
   const covered = new Set();
-  for (const item of items) {
-    const refs = item.match(/\bR\d+\b/g) ?? [];
+  for (const entry of doneItems) {
+    const item = firstLine(entry);
+    if (!/^[-*+] \[[ xX]\] /.test(item)) {
+      add(`"${item}" needs a checkbox, like "- [ ] ... (R1)"`);
+      continue;
+    }
+    const refs = entry.match(/\bR\d+\b/g) ?? [];
+    if (!/\p{L}/u.test(entry.slice(6).replace(/\bR\d+\b/g, ''))) add(`"${item}" has nothing to check`);
     if (!refs.length) add(`"${item}" names no rule, for example (R1)`);
     for (const ref of refs) {
       covered.add(ref);
@@ -95,6 +132,7 @@ export function renderBody(card) {
 
 export function parseBody(title, body) {
   const clean = (body ?? '').replace(/\r\n?/g, '\n');
+  const { sections, notes } = parseSections(clean.replace(MARKER, '').replace(NEEDS_LINE, ''));
   let meta = {};
   try {
     meta = JSON.parse(clean.match(MARKER)?.[1] ?? '{}');
@@ -108,6 +146,7 @@ export function parseBody(title, body) {
     ui: meta.ui === true,
     needs: Array.isArray(meta.needs) ? meta.needs : [],
     size: typeof meta.size === 'number' ? meta.size : null,
-    sections: parseSections(clean),
+    sections,
+    notes,
   };
 }

@@ -33,4 +33,4 @@ The script is `node "${CLAUDE_PLUGIN_ROOT}/scripts/flow.mjs"`, called `flow` bel
 
 8. **Check.** Run `flow board init`, `flow labels` and `flow doctor` in the worktree. If GitHub asks for a permission, show the user the command; they must run it.
 
-9. **Hand over.** Show `docs/flow.md` and the doctor result. Ask before pushing or opening a pull request, and say so if merging to the default branch deploys to production. Remove the worktree only when its work is pushed or the user says so.
+9. **Hand over.** Show `docs/flow.md` and the doctor result. Ask before pushing or opening a pull request, and say so if merging to the default branch deploys to production. Cards can be created here only after `docs/flow.md` is in the checkout the user works in, so say what still has to be merged. Remove the worktree only when its work is pushed or the user says so.

@@ -1,7 +1,7 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
-import { gh, ghJson } from './gh.mjs';
+import { gh, ghIsRecent, ghJson } from './gh.mjs';
 
 const TITLE = 'Flow';
 const COLORS = { Ideas: 'GRAY', Ready: 'BLUE', Building: 'YELLOW', 'Needs you': 'RED', 'In batch': 'PURPLE', Done: 'GREEN' };
@@ -17,11 +17,14 @@ export function readConfig() {
 export function requireBoard() {
   const config = readConfig();
   if (!config) throw new Error('There is no board yet. Run: flow board init');
+  if (!ghIsRecent()) throw new Error('flow needs GitHub CLI 2.97 or newer. Update it: https://cli.github.com');
   return config;
 }
 
-function setColumns(fieldId) {
-  const options = COLUMNS.map((name) => `{name: "${name}", color: ${COLORS[name]}, description: ""}`).join(', ');
+// A column that already exists keeps its id, so GitHub's own "closed issue goes to Done" rule still finds it.
+function setColumns(fieldId, existing) {
+  const id = (name) => existing.find((o) => o.name === name)?.id;
+  const options = COLUMNS.map((name) => `{${id(name) ? `id: "${id(name)}", ` : ''}name: "${name}", color: ${COLORS[name]}, description: ""}`).join(', ');
   const query = `mutation { updateProjectV2Field(input: {fieldId: "${fieldId}", singleSelectOptions: [${options}]}) { projectV2Field { ... on ProjectV2SingleSelectField { id } } } }`;
   gh(['api', 'graphql', '-f', `query=${query}`]);
 }
@@ -42,7 +45,7 @@ export function initBoard() {
     if (existing && existing.items?.totalCount !== 0) {
       throw new Error(`The board "${TITLE}" exists with other columns: ${project.url}\nRename it, or give it these columns: ${COLUMNS.join(', ')}`);
     }
-    setColumns(status.id);
+    setColumns(status.id, status.options);
   }
 
   const config = { number: project.number, url: project.url };

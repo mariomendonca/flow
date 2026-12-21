@@ -10,14 +10,15 @@ You make all the decisions first, in a short conversation. They become small, ap
                     └→ NEEDS YOU
 ```
 
-> **Status: early.** Creating cards works today. Building them automatically (the queue) comes next, so for now you start each card yourself.
+> **Status: early.** Creating cards works today. Building them automatically (the queue) comes next, so for now you start each card yourself: open Claude Code in the project and say "build card #12".
 
 ## Install
 
-You need [Claude Code](https://code.claude.com), Node 22 or newer, and the [GitHub CLI](https://cli.github.com), logged in.
+You need [Claude Code](https://code.claude.com), Node 22 or newer, and the [GitHub CLI](https://cli.github.com) 2.97 or newer, logged in.
 
 ```sh
 gh auth refresh -s project                       # lets flow manage your board
+claude plugin marketplace add anthropics/claude-plugins-official
 claude plugin marketplace add mariomendonca/flow
 claude plugin install flow@flow
 ```

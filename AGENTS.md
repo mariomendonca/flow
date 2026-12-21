@@ -5,7 +5,7 @@ The skills are plain Markdown. Claude Code installs them as a plugin; it is the 
 1. `${CLAUDE_PLUGIN_ROOT}` means the root of this repository. Replace it with the real path.
 2. To run a skill such as `/flow:card`, open `skills/card/SKILL.md` and follow it. What the user typed after the name is its input.
 3. When a skill mentions another skill that you do not have, do that step yourself in the same spirit.
-4. The script needs Node 22 and a logged-in GitHub CLI: `node scripts/flow.mjs`.
+4. The script needs Node 22 and a logged-in GitHub CLI (2.97 or newer): `node scripts/flow.mjs`.
 
 The user's project is the folder you were started in. Nothing in this repository changes while you use it.
 

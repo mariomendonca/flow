@@ -7,7 +7,7 @@ import { parseFrontmatter } from './lib/frontmatter.mjs';
 import { parseCard, checkCard } from './lib/card.mjs';
 import { checkDeps, updateDep } from './lib/deps.mjs';
 import { doctor } from './lib/doctor.mjs';
-import { createCard, ensureLabels, placeCard, repoOf } from './lib/issues.mjs';
+import { createCard, ensureLabels, placeCard, repoOf, updateCard } from './lib/issues.mjs';
 import { COLUMNS, initBoard, listBoard, readConfig } from './lib/board.mjs';
 
 const HELP = `Usage:
@@ -18,6 +18,7 @@ const HELP = `Usage:
   flow deps [--update <name> --sha <reviewed version>]
   flow card check <file> [--dir <project>]
   flow card create <file> --status Ready|Ideas [--dir <project>] [--dry-run]
+  flow card update <issue-url> <file> --status Ready|Ideas [--dir <project>]
   flow card place <issue-url> --status <column> [--dir <project>]`;
 
 const CATALOGUE = fileURLToPath(new URL('../.claude-plugin/marketplace.json', import.meta.url));
@@ -85,6 +86,10 @@ const commands = {
   },
   'card create'([file], { status, dir, 'dry-run': dryRun }) {
     console.log(createCard(readCard(file), { status, dir, dryRun, maxLines: maxLines(dir) }));
+  },
+  'card update'([url, file], { status, dir }) {
+    updateCard(url, readCard(file), { status, dir, maxLines: maxLines(dir) });
+    console.log(`Updated and moved to ${status}: ${url}`);
   },
   'card place'([url], { status, dir }) {
     if (!url) throw new Error(HELP);

@@ -12,15 +12,15 @@ The script is `node "${CLAUDE_PLUGIN_ROOT}/scripts/flow.mjs"`, called `flow` bel
 
 1. **Read `docs/flow.md`.** If it is missing, tell the user to run `/flow:setup` and stop.
 
-2. **Look for the same request** in open issues. If one matches, show it and ask instead of creating another.
+2. **Look for the same request** in open issues. If one matches, show it and ask instead of creating another. If the match is a saved idea and the user wants it built, continue with the steps below and finish with `flow card update <issue-url> <file> --status Ready` instead of `create`. It replaces the issue text, so carry over everything useful.
 
-3. **Saving for later?** Write a file with only `title`, `type` and a short `## Why`, run `flow card create <file> --status Ideas`, and stop here.
+3. **Saving for later?** Write a file with only `title`, `type` and a short `## Why`. If the repo is public, say that the idea will be public and wait for a yes. Then run `flow card create <file> --status Ideas`, and stop here.
 
 4. **Read the code this touches**, enough to estimate the changed production lines (`size`) and to spot paths listed under `risky`. Any risky path makes the card `risk: high`.
 
 5. **Ask only what the user must decide**: wording, look, behavior in odd cases, limits. One question at a time, each with your recommendation. Look facts up yourself. A clear small fix may need no question.
 
-6. **Write the card** to a temporary file, following `${CLAUDE_PLUGIN_ROOT}/templates/card.md`. Use the user's language, but keep the section headings and header keys in English.
+6. **Write the card** to a temporary file, following `${CLAUDE_PLUGIN_ROOT}/templates/card.md`. Use the user's language, but keep the section headings, header keys and the word `None` in English. Use only the sections in the template.
    - **Title:** what the user can do afterwards.
    - **Why:** for a `fix`, what happens now, what should happen, and the steps to see it.
    - **Rules:** what must or must not happen, numbered R1, R2.

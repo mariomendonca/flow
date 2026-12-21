@@ -64,6 +64,35 @@ test('ordinary words are not mistaken for undecided content', () => {
   assert.deepEqual(problems(good.replace('One or two sentences.', 'Todo cliente precisa ver todos os selos.')), []);
 });
 
+test('a rule or check that does not follow the format is reported, not skipped', () => {
+  const rule = (line) => problems(good.replace('- R2:', `${line}\n- R2:`)).join('\n');
+  assert.match(rule('- Deleting a customer also deletes the payments'), /Deleting a customer.*number/);
+  assert.match(rule('- R3 - must never charge twice'), /R3 - must never.*number/);
+  assert.match(rule('1. Never charge twice'), /Never charge twice.*number/);
+  assert.match(rule('- R3:'), /R3 is empty/);
+  assert.match(rule('- **R3**: must never charge twice'), /R3 has no "Done when"/);
+  assert.match(rule('- **R3:** must never charge twice'), /R3 has no "Done when"/);
+  const check = (line) => problems(good.replace('\n## Decided', `${line}\n\n## Decided`)).join('\n');
+  assert.match(check('- Works everywhere'), /Works everywhere.*checkbox/);
+  assert.match(check('- [ ] (R1)'), /nothing to check/);
+  assert.equal(check('- [ ] Buy twice (R1)\n  - with a saved card\n  - with a new card'), '');
+});
+
+test('no text is lost or changed in silence', () => {
+  assert.match(problems(good.replace('## Why', 'Important context\n\n## Why')).join('\n'), /Important context.*before the first section/);
+  assert.match(problems(good.replace('## Not now', '## Decided\nUse the blue button.\n\n## Not now')).join('\n'), /Decided appears twice/);
+  assert.match(problems(good.replace('## Open questions\nNone', '## Open question\nWhich color?')).join('\n'), /"Open question" is not a card section/);
+  assert.match(problems(good.replace('ui: true', 'ui: yes')).join('\n'), /ui must be true or false/);
+});
+
+test('quotes around a header value are not part of it', () => {
+  const title = (t) => parseCard(good.replace(/title: .*/, `title: ${t}`)).title;
+  assert.equal(title('"Fix: login on phones"'), 'Fix: login on phones');
+  assert.equal(title("'Fix: login'"), 'Fix: login');
+  assert.equal(title('"Save" and "Cancel" are swapped'), '"Save" and "Cancel" are swapped');
+  assert.equal(title('"Save" next to "Cancel"'), '"Save" next to "Cancel"');
+});
+
 test('Windows line endings parse the same', () => {
   assert.deepEqual(parseCard(good.replaceAll('\n', '\r\n')), parseCard(good));
 });

@@ -2,6 +2,7 @@ import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { parseFrontmatter } from './frontmatter.mjs';
 import { readConfig } from './board.mjs';
+import { ghIsRecent } from './gh.mjs';
 
 const COMMANDS = ['prepare', 'dev', 'url', 'test'];
 
@@ -22,6 +23,7 @@ export function doctor(dir) {
     { name: 'docs/flow.md exists', ok: found, fix: 'run /flow:setup' },
     ...(found ? COMMANDS.map((key) => ({ name: `docs/flow.md has "${key}"`, ok: Boolean(data[key]), fix: `fill in "${key}", or write none` })) : []),
     { name: 'CI runs on pull requests', ok: runsOnPullRequests(dir), fix: 'add a workflow with a pull_request trigger' },
+    { name: 'GitHub CLI is 2.97 or newer', ok: ghIsRecent(), fix: 'update it: https://cli.github.com' },
     { name: 'the board exists', ok: Boolean(readConfig()), fix: 'run: flow board init' },
   ];
 }

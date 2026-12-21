@@ -1,5 +1,5 @@
 import { gh, ghJson } from './gh.mjs';
-import { TYPES, checkCard, parseBody, renderBody } from './card.mjs';
+import { checkCard, checkIdea, parseBody, renderBody } from './card.mjs';
 import { checkColumn, placeOnBoard, requireBoard } from './board.mjs';
 
 const LABELS = {
@@ -22,13 +22,6 @@ export function ensureLabels(repo) {
 
 const labelsOf = (card) => ['flow', card.type, card.risk === 'high' && 'risk:high', card.ui && 'ui'].filter(Boolean);
 
-function checkIdea(card) {
-  const problems = [];
-  if (!card.title) problems.push('title is missing');
-  if (!TYPES.includes(card.type)) problems.push('type must be feature, fix or chore');
-  return problems;
-}
-
 function checkBlockers(card, repo) {
   for (const need of card.needs.filter(Number.isInteger)) {
     try {
@@ -40,11 +33,23 @@ function checkBlockers(card, repo) {
   }
 }
 
-export function createCard(card, { status, dir, maxLines, dryRun }) {
+function checkFor(status, card, maxLines) {
   if (!['Ready', 'Ideas'].includes(status)) throw new Error('Say where the card goes: --status Ready or --status Ideas');
   const problems = status === 'Ready' ? checkCard(card, { maxLines }) : checkIdea(card);
   if (problems.length) throw new Error(problems.join('\n'));
+}
 
+function finishPlacing(url, status, dir) {
+  try {
+    placeOnBoard(url, status);
+  } catch (error) {
+    const folder = dir === '.' ? '' : ` --dir "${dir}"`;
+    throw new Error(`${error.message}\n\nThe card exists but is not in ${status} yet: ${url}\nDo not create it again. Finish with: flow card place ${url} --status ${status}${folder}`);
+  }
+}
+
+export function createCard(card, { status, dir, maxLines, dryRun }) {
+  checkFor(status, card, maxLines);
   const labels = labelsOf(card);
   if (dryRun) return `${card.title}\nLabels: ${labels.join(', ')}\nColumn: ${status}\n\n${renderBody(card)}`;
 
@@ -53,12 +58,23 @@ export function createCard(card, { status, dir, maxLines, dryRun }) {
   checkBlockers(card, repo);
   ensureLabels(repo);
   const url = gh(['issue', 'create', '-R', repo, '--title', card.title, '--label', labels.join(','), '--body-file', '-'], { input: renderBody(card) }).trim();
-  try {
-    placeOnBoard(url, status);
-  } catch (error) {
-    throw new Error(`${error.message}\n\nThe card exists but is not in ${status} yet: ${url}\nDo not create it again. Finish with: flow card place ${url} --status ${status}`);
-  }
+  finishPlacing(url, status, dir);
   return url;
+}
+
+// Rewrites an existing issue, for example to turn a saved idea into a card that can be built.
+export function updateCard(url, card, { status, dir, maxLines }) {
+  checkFor(status, card, maxLines);
+  requireBoard();
+  const repo = repoOf(dir);
+  checkBlockers(card, repo);
+  const current = ghJson(['issue', 'view', url, '--json', 'labels']).labels.map((l) => l.name);
+  ensureLabels(repo);
+  const labels = labelsOf(card);
+  const outdated = Object.keys(LABELS).filter((name) => current.includes(name) && !labels.includes(name));
+  gh(['issue', 'edit', url, '--title', card.title, '--body-file', '-', '--add-label', labels.join(','),
+    ...(outdated.length ? ['--remove-label', outdated.join(',')] : [])], { input: renderBody(card) });
+  finishPlacing(url, status, dir);
 }
 
 export function placeCard(url, { status, maxLines }) {
