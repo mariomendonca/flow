@@ -1,0 +1,14 @@
+#!/usr/bin/env node
+// Fake `gh`: logs every call and answers from replies.json, a list of { match, out, err, code, once }.
+import { appendFileSync, readFileSync, writeFileSync } from 'node:fs';
+const dir = process.env.STUB_DIR;
+const args = process.argv.slice(2);
+const input = args.includes('-') ? readFileSync(0, 'utf8') : undefined;
+appendFileSync(`${dir}/log.jsonl`, `${JSON.stringify({ args, input, cwd: process.cwd() })}\n`);
+const replies = JSON.parse(readFileSync(`${dir}/replies.json`, 'utf8'));
+const i = replies.findIndex((r) => args.join(' ').includes(r.match));
+const reply = replies[i] ?? {};
+if (reply.once) writeFileSync(`${dir}/replies.json`, JSON.stringify(replies.toSpliced(i, 1)));
+process.stdout.write(typeof reply.out === 'object' ? JSON.stringify(reply.out) : (reply.out ?? ''));
+process.stderr.write(reply.err ?? '');
+process.exitCode = reply.code ?? 0;
