@@ -4,12 +4,15 @@ import { join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { parseFrontmatter } from './lib/frontmatter.mjs';
 import { parseCard, checkCard } from './lib/card.mjs';
-import { createCard, placeCard } from './lib/issues.mjs';
+import { doctor } from './lib/doctor.mjs';
+import { createCard, ensureLabels, placeCard, repoOf } from './lib/issues.mjs';
 import { COLUMNS, initBoard, listBoard, readConfig } from './lib/board.mjs';
 
 const HELP = `Usage:
   flow board init
   flow status [--repo <owner/name>]
+  flow doctor [<project>]
+  flow labels [<project>]
   flow card check <file> [--dir <project>]
   flow card create <file> --status Ready|Ideas [--dir <project>] [--dry-run]
   flow card place <issue-url> --status <column> [--dir <project>]`;
@@ -45,6 +48,16 @@ const commands = {
     }
     if (!cards.length) console.log('No cards yet.');
     console.log(`\nBoard: ${readConfig().url}`);
+  },
+  doctor([dir = '.']) {
+    const checks = doctor(dir);
+    for (const { name, ok, fix } of checks) console.log(ok ? `✓ ${name}` : `✗ ${name}: ${fix}`);
+    if (checks.some((c) => !c.ok)) process.exitCode = 1;
+  },
+  labels([dir = '.']) {
+    const repo = repoOf(dir);
+    ensureLabels(repo);
+    console.log(`Labels ready in ${repo}`);
   },
   'card check'([file], { dir }) {
     const problems = checkCard(readCard(file), { maxLines: maxLines(dir) });

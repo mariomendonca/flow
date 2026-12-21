@@ -1,0 +1,27 @@
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { parseFrontmatter } from './frontmatter.mjs';
+import { readConfig } from './board.mjs';
+
+const COMMANDS = ['prepare', 'dev', 'url', 'test'];
+
+function runsOnPullRequests(dir) {
+  const folder = join(dir, '.github/workflows');
+  if (!existsSync(folder)) return false;
+  return readdirSync(folder).filter((f) => /\.ya?ml$/.test(f)).some((f) => {
+    const text = readFileSync(join(folder, f), 'utf8').replace(/#.*$/gm, '');
+    return /^["']?on["']?:.*\bpull_request\b/m.test(text) || /^\s+(- *)?pull_request *:?\s*$/m.test(text);
+  });
+}
+
+export function doctor(dir) {
+  const file = join(dir, 'docs/flow.md');
+  const found = existsSync(file);
+  const { data } = found ? parseFrontmatter(readFileSync(file, 'utf8')) : { data: {} };
+  return [
+    { name: 'docs/flow.md exists', ok: found, fix: 'run /flow:setup' },
+    ...(found ? COMMANDS.map((key) => ({ name: `docs/flow.md has "${key}"`, ok: Boolean(data[key]), fix: `fill in "${key}", or write none` })) : []),
+    { name: 'CI runs on pull requests', ok: runsOnPullRequests(dir), fix: 'add a workflow with a pull_request trigger' },
+    { name: 'the board exists', ok: Boolean(readConfig()), fix: 'run: flow board init' },
+  ];
+}
