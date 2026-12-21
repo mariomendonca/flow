@@ -1,12 +1,67 @@
 {
   "name": "flow",
   "description": "An idea-to-production flow for coding agents, with the outside skills it relies on pinned to reviewed versions",
-  "owner": { "name": "Mario Mendonça" },
+  "owner": {
+    "name": "Mario Mendonça"
+  },
   "plugins": [
     {
       "name": "flow",
       "source": "./",
       "description": "Turn ideas and requests into small approved cards that an agent can build without you"
+    },
+    {
+      "name": "flow-emil",
+      "description": "Stress-test screens and build animations, by Emil Kowalski",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/emilkowalski/skills.git",
+        "path": "skills",
+        "sha": "82d613b20ae1ef6e8c1951232d8f8edabf784f95"
+      },
+      "skills": [
+        "./break-ui",
+        "./animate"
+      ]
+    },
+    {
+      "name": "flow-details",
+      "description": "Visual details that make interfaces feel better, by Jakub Krehel",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/jakubkrehel/make-interfaces-feel-better.git",
+        "path": "skills",
+        "sha": "2a1d3affe5ba207b68e084feef52b3254e9f7485"
+      },
+      "skills": [
+        "./make-interfaces-feel-better"
+      ]
+    },
+    {
+      "name": "flow-grilling",
+      "description": "Work through a plan one decision at a time, by Matt Pocock",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/mattpocock/skills.git",
+        "path": "skills/productivity",
+        "sha": "6634aff3416b6cd9cc6ac825ab68349096ff35eb"
+      },
+      "skills": [
+        "./grilling"
+      ]
+    },
+    {
+      "name": "impeccable",
+      "description": "Design direction and critique, by Paul Bakaus",
+      "source": {
+        "source": "git-subdir",
+        "url": "https://github.com/pbakaus/impeccable.git",
+        "path": "plugin",
+        "sha": "cd6468b3fa292d0c1625ebf275e0221d14858b77"
+      }
     }
+  ],
+  "allowCrossMarketplaceDependenciesOn": [
+    "claude-plugins-official"
   ]
 }

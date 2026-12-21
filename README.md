@@ -53,6 +53,8 @@ flow relies on skills by other people. They are not copied here. [marketplace.js
 | [make-interfaces-feel-better](https://github.com/jakubkrehel/make-interfaces-feel-better) | Jakub Krehel | visual details |
 | [break-ui, animate](https://github.com/emilkowalski/skills) | Emil Kowalski | stress-testing screens, animation |
 
+Together, flow and the pinned skills add about 800 tokens to each session. The full instructions load only when a skill is used.
+
 Ideas also came from [ship-it](https://github.com/samsantosb/ship-it) by Samuel Santos, [Matt Pocock's skills](https://github.com/mattpocock/skills) and [ponytail](https://github.com/DietrichGebert/ponytail) by Dietrich Gebert.
 
 ## Develop

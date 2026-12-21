@@ -1,9 +1,11 @@
 #!/usr/bin/env node
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { parseFrontmatter } from './lib/frontmatter.mjs';
 import { parseCard, checkCard } from './lib/card.mjs';
+import { checkDeps, updateDep } from './lib/deps.mjs';
 import { doctor } from './lib/doctor.mjs';
 import { createCard, ensureLabels, placeCard, repoOf } from './lib/issues.mjs';
 import { COLUMNS, initBoard, listBoard, readConfig } from './lib/board.mjs';
@@ -13,9 +15,12 @@ const HELP = `Usage:
   flow status [--repo <owner/name>]
   flow doctor [<project>]
   flow labels [<project>]
+  flow deps [--update <name> --sha <reviewed version>]
   flow card check <file> [--dir <project>]
   flow card create <file> --status Ready|Ideas [--dir <project>] [--dry-run]
   flow card place <issue-url> --status <column> [--dir <project>]`;
+
+const CATALOGUE = fileURLToPath(new URL('../.claude-plugin/marketplace.json', import.meta.url));
 
 function maxLines(dir) {
   const file = join(dir, 'docs/flow.md');
@@ -59,6 +64,20 @@ const commands = {
     ensureLabels(repo);
     console.log(`Labels ready in ${repo}`);
   },
+  deps(_, { update, sha }) {
+    if (update) {
+      updateDep(CATALOGUE, update, sha);
+      console.log(`${update} now points to ${sha}`);
+      return;
+    }
+    for (const { name, error, changed, latest, compareUrl } of checkDeps(CATALOGUE)) {
+      if (error) {
+        console.log(`✗ ${name}: ${error}`);
+        process.exitCode = 1;
+      } else if (!changed.length) console.log(`✓ ${name}: up to date`);
+      else console.log(`• ${name}: changes in ${changed.join(', ')}\n    review: ${compareUrl}\n    accept: flow deps --update ${name} --sha ${latest}`);
+    }
+  },
   'card check'([file], { dir }) {
     const problems = checkCard(readCard(file), { maxLines: maxLines(dir) });
     if (problems.length) fail(problems);
@@ -81,6 +100,8 @@ try {
       dir: { type: 'string', default: '.' },
       repo: { type: 'string' },
       status: { type: 'string' },
+      update: { type: 'string' },
+      sha: { type: 'string' },
       'dry-run': { type: 'boolean' },
     },
   });

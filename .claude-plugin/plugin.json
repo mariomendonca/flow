@@ -2,6 +2,18 @@
   "name": "flow",
   "version": "0.1.0",
   "description": "Turn ideas and requests into small approved cards that an agent can build without you",
-  "author": { "name": "Mario Mendonça" },
-  "license": "MIT"
+  "author": {
+    "name": "Mario Mendonça"
+  },
+  "license": "MIT",
+  "dependencies": [
+    "flow-emil",
+    "flow-details",
+    "flow-grilling",
+    "impeccable",
+    {
+      "name": "superpowers",
+      "marketplace": "claude-plugins-official"
+    }
+  ]
 }
