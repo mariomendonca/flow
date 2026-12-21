@@ -1,0 +1,101 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { parseCard, checkCard, renderBody, parseBody } from '../scripts/lib/card.mjs';
+
+const root = new URL('..', import.meta.url).pathname;
+const good = readFileSync(join(root, 'templates/card.md'), 'utf8');
+const problems = (text, opts = {}) => checkCard(parseCard(text), opts);
+const cli = (...args) => spawnSync('node', [join(root, 'scripts/flow.mjs'), ...args], { encoding: 'utf8' });
+
+test('the template is a valid card', () => {
+  assert.deepEqual(problems(good), []);
+  assert.equal(parseCard(good).title, 'Customer sees new stamps without refreshing');
+  assert.equal(parseCard(good).ui, true);
+});
+
+test('needs is a list of numbers, empty when blank', () => {
+  assert.deepEqual(parseCard(good).needs, [41, 42]);
+  assert.deepEqual(parseCard(good.replace('needs: 41, 42', 'needs: #41')).needs, [41]);
+  assert.deepEqual(parseCard(good.replace('needs: 41, 42', 'needs:')).needs, []);
+});
+
+test('needs that are not issue numbers are reported, not dropped', () => {
+  assert.match(problems(good.replace('needs: 41, 42', 'needs: 41, login card'))[0], /needs.*"login card"/);
+});
+
+test('header values are checked', () => {
+  assert.match(problems(good.replace('type: feature', 'type: epic'))[0], /type must be feature, fix or chore/);
+  assert.match(problems(good.replace('risk: low', 'risk: medium'))[0], /risk must be low or high/);
+  assert.match(problems(good.replace(/title: .*/, 'title:'))[0], /title is missing/);
+});
+
+test('size keeps a card inside one PR', () => {
+  assert.match(problems(good.replace('size: 180', 'size: 900'))[0], /900 lines.*limit is 500.*split/);
+  assert.match(problems(good.replace('size: 180\n', ''))[0], /size is missing/);
+  assert.match(problems(good.replace('size: 180', 'size: small'))[0], /size/);
+  assert.match(problems(good, { maxLines: 100 })[0], /limit is 100/);
+});
+
+test('rules and "Done when" must match', () => {
+  assert.match(problems(good.replace(' (R2)', ' (R9)')).join('\n'), /R9 does not exist/);
+  assert.match(problems(good.replace(' (R2)', ' (R1)')).join('\n'), /R2 has no "Done when"/);
+  assert.match(problems(good.replace(' (R1)', ''))[0], /names no rule/);
+  assert.match(problems(good.replace('- R2:', '- R1:')).join('\n'), /R1 appears twice/);
+  assert.deepEqual(problems(good.replace(' (R1)', ' (R1, R2)')), []);
+});
+
+test('undecided or missing content is refused', () => {
+  assert.match(problems(good.replace('One or two sentences.', 'TBD'))[0], /Why.*not decided/);
+  assert.match(problems(good.replace('Push notifications.', '...'))[0], /Not now.*not decided/);
+  assert.match(problems(good.replace(/None\n$/, '- Which color?\n'))[0], /open question/);
+  assert.match(problems(good.replace(/## Proof[\s\S]*?(?=## Open)/, ''))[0], /Proof is missing/);
+  assert.match(problems(good.replace('One or two sentences.', 'None'))[0], /Why/);
+});
+
+test('"None" is fine in Decided and Not now, and Open questions may be absent', () => {
+  assert.deepEqual(problems(good.replace('Push notifications.', 'None').replace(/## Open questions[\s\S]*/, '')), []);
+});
+
+test('ordinary words are not mistaken for undecided content', () => {
+  assert.deepEqual(problems(good.replace('One or two sentences.', 'Todo cliente precisa ver todos os selos.')), []);
+});
+
+test('Windows line endings parse the same', () => {
+  assert.deepEqual(parseCard(good.replaceAll('\n', '\r\n')), parseCard(good));
+});
+
+test('a rendered body can be read back', () => {
+  const card = parseCard(good);
+  assert.match(renderBody(card), /^<!-- flow-card \{/);
+  assert.match(renderBody(card), /\*\*Needs:\*\* #41, #42/);
+  assert.deepEqual(parseBody(card.title, renderBody(card)), card);
+  const alone = parseCard(good.replace('needs: 41, 42', 'needs:'));
+  assert.doesNotMatch(renderBody(alone), /\*\*Needs/);
+  assert.deepEqual(parseBody(alone.title, renderBody(alone).replaceAll('\n', '\r\n')), alone);
+});
+
+test('a hand-written issue is refused without crashing', () => {
+  for (const body of ['it is broken', '', '<!-- flow-card {oops -->\nhi']) {
+    assert.ok(checkCard(parseBody('Fix login', body)).length > 0);
+  }
+});
+
+test('CLI card check', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'flow-'));
+  const file = join(dir, 'card.md');
+  writeFileSync(file, good);
+  const ok = cli('card', 'check', file, '--dir', dir);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, /ok/);
+  mkdirSync(join(dir, 'docs'));
+  writeFileSync(join(dir, 'docs/flow.md'), '---\nmax_lines: 100\n---\n');
+  const bad = cli('card', 'check', file, '--dir', dir);
+  assert.equal(bad.status, 1);
+  assert.match(bad.stdout + bad.stderr, /limit is 100/);
+  assert.equal(cli('card', 'check', join(dir, 'nope.md')).status, 1);
+  assert.equal(cli('wat').status, 1);
+});
