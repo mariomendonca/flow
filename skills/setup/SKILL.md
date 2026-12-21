@@ -18,6 +18,7 @@ The script is `node "${CLAUDE_PLUGIN_ROOT}/scripts/flow.mjs"`, called `flow` bel
 
 4. **Prove every command.** Run `prepare`, `dev`, `test`, `lint` and `typecheck` in the worktree. Open `url` and get in with test data. Record only what worked, and stop what you started.
    - Before running anything, check which database and services the settings point to. If any could be production, stop and ask.
+   - Check that the ports the project uses are free. If another project holds one, give this worktree its own ports in its own `.env` file, not in shell variables, which many tools do not pass on. Then confirm the app really connects to this worktree's database before starting anything that writes.
    - `prepare` may copy a local `.env` file but must never contain its values.
    - If something already fails on the default branch, report it. Do not hide it.
 
@@ -26,7 +27,7 @@ The script is `node "${CLAUDE_PLUGIN_ROOT}/scripts/flow.mjs"`, called `flow` bel
 6. **Look and feel**, only for projects with screens and no `docs/design.md`:
    - Describe the current look from the code: colors, type, spacing, components.
    - Ask the user to keep it or change it, and for two or three references they like. Dribbble is good for mood and color. Real products are better for layout and behavior, because many Dribbble shots were never built.
-   - Write `docs/design.md` with the impeccable skill if it is available. Include colors, type, spacing, component library, references, and a banned list: purple gradients, a row of three feature cards, tiny uppercase text above every title, glowing text, fake dashboards, icon and emoji spam, made-up customer names.
+   - Write `docs/design.md` with the impeccable skill if it is available. Include colors, type, spacing, component library, references, and a banned list. Suggested bans: purple gradients, a row of three feature cards, tiny uppercase text above every title, glowing text, fake dashboards, icon and emoji spam, made-up customer names. A pattern the project already uses on purpose is not banned: ask.
    - The user may skip this step.
 
 7. **CI.** If nothing runs on pull requests, propose a workflow with the proven commands. Add it only with a yes.
