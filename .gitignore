@@ -1,0 +1,6 @@
+.DS_Store
+node_modules/
+.superpowers/
+# planning notes stay on the author's machine: they mention private projects
+docs/specs/
+docs/plans/

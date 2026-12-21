@@ -1,0 +1,12 @@
+{
+  "name": "flow",
+  "description": "An idea-to-production flow for coding agents, with the outside skills it relies on pinned to reviewed versions",
+  "owner": { "name": "Mario Mendonça" },
+  "plugins": [
+    {
+      "name": "flow",
+      "source": "./",
+      "description": "Turn ideas and requests into small approved cards that an agent can build without you"
+    }
+  ]
+}
