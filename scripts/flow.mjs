@@ -10,6 +10,7 @@ import { doctor } from './lib/doctor.mjs';
 import { createCard, ensureLabels, placeCard, repoOf, updateCard } from './lib/issues.mjs';
 import { COLUMNS, initBoard, listBoard, readConfig } from './lib/board.mjs';
 import { checkWorktree, prepareWorktree, readInfo } from './lib/isolate.mjs';
+import { startCard } from './lib/start.mjs';
 
 const HELP = `Usage:
   flow board init
@@ -21,6 +22,7 @@ const HELP = `Usage:
   flow card create <file> --status Ready|Ideas [--dir <project>] [--dry-run]
   flow card update <issue-url> <file> --status Ready|Ideas [--dir <project>]
   flow card place <issue-url> --status <column> [--dir <project>]
+  flow start <issue> [--dir <project>]
   flow worktree prepare <dir> [--issue <n>]
   flow worktree check <dir>
   flow worktree info <dir>`;
@@ -99,6 +101,10 @@ const commands = {
     if (!url) throw new Error(HELP);
     placeCard(url, { status, maxLines: maxLines(dir) });
     console.log(`Moved to ${status}`);
+  },
+  async start([issue], { dir }) {
+    const info = await startCard(dir, issue);
+    console.log(`#${info.issue} is ready to build on ${info.branch}, into ${info.base}.\nWorktree: ${info.path}\nNext: work in that folder and run the build skill for #${info.issue}.`);
   },
   async 'worktree prepare'([dir = '.'], { issue }) {
     const info = await prepareWorktree(dir, { issue: issue ? Number(issue) : undefined });
