@@ -54,7 +54,9 @@ export async function startCard(dir, issueArg) {
   const created = worktreeFor(project, wt, branch, base);
   installPrePush(wt);
 
-  if (created) await prepareWorktree(wt, { issue });
+  // A start that stopped during prepare left a worktree that only looks ready.
+  const prepared = !created && existsSync(join(wt, '.flow-card.json')) && readInfo(wt).prepared;
+  if (!prepared) await prepareWorktree(wt, { issue });
   else {
     const info = readInfo(wt);
     const config = flowConfig(wt);

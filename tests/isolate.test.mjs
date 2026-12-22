@@ -4,6 +4,7 @@ import { createServer } from 'node:net';
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FLOW_MD, repoWorld } from './helpers.mjs';
+import { dbName } from '../scripts/lib/isolate.mjs';
 
 const read = (w, name) => readFileSync(join(w.project, name), 'utf8');
 const slots = (w) => JSON.parse(readFileSync(join(w.dir, 'slots.json'), 'utf8'));
@@ -18,10 +19,10 @@ test('prepare gives the worktree its own ports and database', () => {
   const r = w.run('worktree', 'prepare', w.project);
   assert.equal(r.status, 0, r.stderr + r.stdout);
   assert.match(read(w, '.env'), /^PORT=4100$/m);
-  assert.match(read(w, '.env'), /\/flow_project_setup$/m);
+  assert.match(read(w, '.env'), /\/flow_project_[0-9a-f]{6}_setup$/m);
   const info = JSON.parse(read(w, '.flow-card.json'));
   assert.equal(info.port, 4100);
-  assert.equal(info.db, 'flow_project_setup');
+  assert.match(info.db, /^flow_project_[0-9a-f]{6}_setup$/);
   assert.equal(info.appUrl, 'http://localhost:4100');
   assert.ok(existsSync(join(w.project, 'prepare.log')));
   assert.equal(w.git('status', '--porcelain'), '', 'nothing flow wrote shows up in git');
@@ -72,7 +73,7 @@ test('an app that reaches another database is stopped', () => {
   const w = repoWorld([], { flowMd: FLOW_MD.replace(/^whichdb: .*$/m, 'whichdb: echo other_db') });
   const r = w.run('worktree', 'prepare', w.project);
   assert.equal(r.status, 1);
-  assert.match(r.stderr, /The app reaches "other_db", not flow_project_setup/);
+  assert.match(r.stderr, /The app reaches "other_db", not flow_project_[0-9a-f]{6}_setup/);
 });
 
 test('a project without ports or database needs only env and prepare', () => {
@@ -89,4 +90,23 @@ test('doctor asks for the isolation keys', () => {
   assert.match(r.stdout, /✗[^\n]*"ports"/);
   assert.match(r.stdout, /✗[^\n]*"whichdb"/);
   assert.doesNotMatch(r.stdout, /✗[^\n]*"env"/);
+});
+
+test('database names cannot collide between projects with the same folder name', () => {
+  const a = repoWorld();
+  const b = repoWorld();
+  assert.notEqual(dbName(a.project, '12'), dbName(b.project, '12'));
+  a.git('remote', 'set-url', 'origin', 'git@github.com:Me/Shop-Web.git');
+  assert.equal(dbName(a.project, '12'), 'flow_me_shop_web_12');
+  a.git('remote', 'set-url', 'origin', 'https://github.com/me/shop.git');
+  assert.equal(dbName(a.project, '12'), 'flow_me_shop_12');
+});
+
+test('a database whose name only starts with this one is another database', () => {
+  const w = repoWorld([], { flowMd: FLOW_MD.replace(`"$FLOW_PORT" "$FLOW_DB"`, `"$FLOW_PORT" "\${FLOW_DB}1"`).replace(/^whichdb: .*$/m, 'whichdb: none') });
+  const r = w.run('worktree', 'prepare', w.project);
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /DATABASE_URL does not use this worktree's database/);
+  const v = repoWorld([], { flowMd: FLOW_MD.replace(/^whichdb: .*$/m, 'whichdb: sed -n "s#.*/##p" .env | tail -1 | sed "s/$/1/"') });
+  assert.match(v.run('worktree', 'prepare', v.project).stderr, /The app reaches/);
 });

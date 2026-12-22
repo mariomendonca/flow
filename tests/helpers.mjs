@@ -44,6 +44,7 @@ export const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '
 
 // A world with a real project: a bare origin and a clone on main, set up for flow.
 export function repoWorld(replies = [], { flowMd = FLOW_MD, board = true } = {}) {
+  flowMd ??= FLOW_MD;
   const w = world(replies, { board });
   const project = join(w.dir, 'project');
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', join(w.dir, 'origin.git')]);
@@ -66,13 +67,13 @@ const url = 'https://github.com/me/project/issues/39';
 const card = parseCard(template.replace('needs: 41, 42', 'needs:'));
 export const CARD = { today, url, card };
 
-export function cardWorld({ status = 'Ready', body = renderBody(card), extra = [] } = {}) {
+export function cardWorld({ status = 'Ready', body = renderBody(card), extra = [], flowMd } = {}) {
   const w = repoWorld([
     ...extra,
     { match: 'repo view', out: { nameWithOwner: 'me/project', defaultBranchRef: { name: 'main' } } },
     { match: 'issue view 39', out: { number: 39, title: card.title, body, url } },
     { match: 'project item-list', out: { items: [{ title: card.title, status, content: { url, repository: 'me/project' } }] } },
-  ]);
+  ], { flowMd });
   w.wt = join(w.dir, 'worktrees/me-project-39');
   w.start = () => w.run('start', '39', '--dir', w.project);
   w.remote = () => git(w.project, 'ls-remote', '--heads', 'origin').split('\n').map((l) => l.split('refs/heads/')[1]).filter(Boolean);

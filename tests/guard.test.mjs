@@ -18,6 +18,9 @@ const blocked = [
   'gh api -X PUT repos/o/r/pulls/12/merge', 'gh api repos/o/r/merges -f base=main', 'git config core.hooksPath /tmp/h',
   'git commit -m x --no-verify', 'vercel --prod', 'vercel deploy --prod', 'netlify deploy --prod', 'fly deploy', 'flyctl deploy',
   'railway up', 'wrangler deploy', 'gh workflow run deploy.yml', `rm ${home}/hooks/pre-push`, 'echo > .claude/settings.json',
+  'git -c core.hooksPath=/dev/null push origin HEAD:batch/x', 'git push --no-verif origin card/1-a', 'git push --forc origin card/1-a',
+  'bash -c "gh pr merge 5"', "sh -c 'git push origin main'", 'eval "vercel --prod"', 'env git push origin main', 'command git push origin main',
+  'npx vercel --prod', 'pnpm dlx vercel --prod', 'bunx wrangler deploy', 'FOO=1 env BAR=2 git push -f',
 ];
 const passes = ['git push -u origin card/1-a', 'git status', 'gh pr view 12', 'npm test', 'git log main..HEAD', 'echo "do not merge to main"'];
 
@@ -85,4 +88,20 @@ test('a card worktree can push only its card branch, and the project hook still 
   w.git('add', 'b.txt');
   w.git('commit', '-qm', 'b');
   assert.equal(spawnSync('git', ['push', '-q', 'origin', 'main'], { cwd: w.project }).status, 0, 'the main checkout is untouched');
+});
+
+test("the project's other git hooks still run in a card worktree", () => {
+  const w = repoWorld();
+  Object.assign(process.env, { FLOW_HOME: w.dir });
+  const marker = join(w.dir, 'pre-commit-ran');
+  const hook = join(w.project, '.git/hooks/pre-commit');
+  writeFileSync(hook, `#!/bin/sh\ntouch ${marker}\n`);
+  chmodSync(hook, 0o755);
+  const wt = join(w.dir, 'worktrees/me-project-2');
+  w.git('worktree', 'add', '-q', '-b', 'card/2-a', wt, 'main');
+  installPrePush(wt);
+  writeFileSync(join(wt, 'a.txt'), 'a');
+  git(wt, 'add', 'a.txt');
+  git(wt, 'commit', '-qm', 'a');
+  assert.ok(existsSync(marker));
 });

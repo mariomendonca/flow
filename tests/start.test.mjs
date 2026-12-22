@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { CARD, cardWorld, git } from './helpers.mjs';
+import { CARD, FLOW_MD, cardWorld, git } from './helpers.mjs';
 import { renderBody } from '../scripts/lib/card.mjs';
 
 const { today, url, card } = CARD;
@@ -110,4 +110,14 @@ test('a lost worktree is rebuilt from the pushed card branch', () => {
   const r = w.start();
   assert.equal(r.status, 0, r.stderr);
   assert.equal(git(w.wt, 'rev-parse', 'HEAD'), pushed);
+});
+
+test('a start that failed during prepare runs prepare again next time', () => {
+  const w = setup({ flowMd: FLOW_MD.replace(/^prepare: .*$/m, `prepare: test -f "${'$'}{GO}" && echo prepared >> prepare.log`) });
+  w.env.GO = join(w.dir, 'go');
+  assert.equal(w.start().status, 1);
+  writeFileSync(join(w.dir, 'go'), '');
+  const r = w.start();
+  assert.equal(r.status, 0, r.stderr);
+  assert.equal(readFileSync(join(w.wt, 'prepare.log'), 'utf8'), 'prepared\n');
 });

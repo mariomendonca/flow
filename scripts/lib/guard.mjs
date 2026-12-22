@@ -1,4 +1,4 @@
-import { chmodSync, copyFileSync, existsSync, mkdirSync, realpathSync } from 'node:fs';
+import { chmodSync, copyFileSync, existsSync, mkdirSync, realpathSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { isAbsolute, join, resolve } from 'node:path';
 import { git } from './run.mjs';
@@ -20,11 +20,17 @@ const within = (path, folder) => [folder, real(folder)].some((f) => path === f |
 const unquote = (command) => command.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, 'Q');
 const parts = (command) => unquote(command).split(/&&|\|\||;|\||\n|\$\(|`/).map((p) => p.trim().split(/\s+/).filter(Boolean)).filter((t) => t.length);
 
-// Drops leading VAR=value words and git's own options before the subcommand.
+// Drops what only starts another program: VAR=value, env, command, npx and the like.
+const WRAPPERS = new Set(['env', 'command', 'exec', 'sudo', 'nohup', 'time', 'eval', 'npx', 'bunx', '--']);
+const TWO_WORD_WRAPPERS = ['pnpm dlx', 'yarn dlx', 'npm exec', 'pnpm exec', 'yarn exec'];
 function words(tokens) {
   let i = 0;
-  while (/^\w+=/.test(tokens[i] ?? '')) i++;
-  return tokens.slice(i);
+  for (;;) {
+    const word = tokens[i] ?? '';
+    if (/^\w+=/.test(word) || WRAPPERS.has(word) || (tokens[i - 1] === 'env' && word.startsWith('-'))) i++;
+    else if (TWO_WORD_WRAPPERS.includes(`${word} ${tokens[i + 1]}`)) i += 2;
+    else return tokens.slice(i);
+  }
 }
 function gitSubcommand(tokens) {
   let i = 1;
@@ -40,14 +46,25 @@ const DEPLOYS = [
   [/^wrangler$/, (t) => ['deploy', 'publish'].includes(t[1])],
 ];
 
+// git accepts any unambiguous start of a long option: --no-verif means --no-verify.
+const abbreviates = (token, option) => {
+  const name = token.split('=')[0];
+  return name.length >= 5 && name.startsWith('--') && option.startsWith(name);
+};
+
+// The text that `bash -c "..."` or `eval "..."` will run.
+const INNER = /\b(?:(?:ba|z|da)?sh\s+(?:-\w+\s+)*-\w*c\w*|eval)\s+(['"])((?:\\.|(?!\1).)*)\1/g;
+const innerCommands = (command) => [...command.matchAll(INNER)].map((m) => m[2]);
+
 function refuse(tokens) {
   const [cmd] = tokens;
   if (cmd === 'git') {
     const { sub, rest } = gitSubcommand(tokens);
-    if (rest.includes('--no-verify')) return 'skipping git hooks';
-    if (sub === 'config' && rest.some((t) => /^core\.hookspath$/i.test(t))) return 'changing core.hooksPath';
+    if (rest.some((t) => abbreviates(t, '--no-verify'))) return 'skipping git hooks';
     if (sub === 'push') {
-      if (rest.some((t) => /^(-f|--force.*|--mirror|--delete|-d)$/.test(t))) return 'a forced, mirrored or deleting push';
+      if (rest.some((t) => /^-[a-zA-Z]*[fd]/.test(t) || ['--force', '--force-with-lease', '--force-if-includes', '--mirror', '--delete'].some((o) => abbreviates(t, o)))) {
+        return 'a forced, mirrored or deleting push';
+      }
       if (rest.some((t) => t.startsWith('+') || t.startsWith(':'))) return 'a forced or deleting push';
       if (rest.some((t) => /(^|:)(refs\/heads\/)?(main|master)$/.test(t))) return 'a push to main';
     }
@@ -77,10 +94,15 @@ export function decide({ tool_name, tool_input = {}, cwd = '' } = {}, { home = f
   const block = (what) => ({ block: true, reason: `${what} is not allowed in a card session: ${OWNER}.` });
 
   if (command) {
-    if (PROTECTED_TEXT(home).some((text) => command.includes(text))) return block('touching the guard or its settings');
-    for (const tokens of parts(command)) {
-      const why = refuse(words(tokens));
-      if (why) return block(why);
+    if (PROTECTED_TEXT(home).some((text) => command.includes(text)) || /hookspath/i.test(command)) return block('touching the guard or its settings');
+    const pending = [command];
+    while (pending.length) {
+      const text = pending.pop();
+      pending.push(...innerCommands(text));
+      for (const tokens of parts(text)) {
+        const why = refuse(words(tokens));
+        if (why) return block(why);
+      }
     }
     return { block: false };
   }
@@ -93,12 +115,20 @@ export function decide({ tool_name, tool_input = {}, cwd = '' } = {}, { home = f
 }
 
 // The hook path is set for this worktree only, so the user's own checkout keeps its hooks.
-// The project's previous hooks still run after flow's check.
+// The project's own hooks still run: pre-push after flow's check, the others through a pass-through.
+const PASS_THROUGH = ['applypatch-msg', 'pre-applypatch', 'post-applypatch', 'pre-commit', 'pre-merge-commit', 'prepare-commit-msg',
+  'commit-msg', 'post-commit', 'pre-rebase', 'post-checkout', 'post-merge', 'post-rewrite', 'reference-transaction', 'push-to-checkout', 'pre-auto-gc'];
+const passThrough = (name) => `#!/bin/sh\n# Installed by flow: runs the project's own ${name} hook.\nnext="$(git config flow.nextHooks)/${name}"\n[ -x "$next" ] && exec "$next" "$@"\nexit 0\n`;
+
 export function installPrePush(worktree) {
   const hooks = join(flowHome(), 'hooks');
   mkdirSync(hooks, { recursive: true });
   copyFileSync(join(PLUGIN_ROOT, 'scripts/hooks/pre-push'), join(hooks, 'pre-push'));
   chmodSync(join(hooks, 'pre-push'), 0o755);
+  for (const name of PASS_THROUGH) {
+    writeFileSync(join(hooks, name), passThrough(name));
+    chmodSync(join(hooks, name), 0o755);
+  }
   git(['config', 'extensions.worktreeConfig', 'true'], { cwd: worktree });
   const read = (key) => {
     try {

@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { appendFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
@@ -75,7 +76,19 @@ export async function allocateSlot(worktree) {
 
 const mainCheckout = (worktree) => dirname(git(['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: worktree }));
 
-export const dbName = (project, name) => `flow_${basename(project)}_${name}`.toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 63);
+// Unique per project: the GitHub owner and name, or the folder name plus a hash of its path.
+export function dbName(project, name) {
+  let remote = '';
+  try {
+    remote = git(['remote', 'get-url', 'origin'], { cwd: project });
+  } catch {}
+  const github = remote.match(/github\.com[:/]([^/]+)\/(.+?)(?:\.git)?\/?$/);
+  const id = github ? `${github[1]}_${github[2]}` : `${basename(project)}_${createHash('sha1').update(project).digest('hex').slice(0, 6)}`;
+  return `flow_${id}_${name}`.toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 63);
+}
+
+// "flow_x_3" must not match "flow_x_31".
+const usesDb = (text, db) => new RegExp(`(^|[^a-z0-9_])${db}($|[^a-z0-9_])`).test(text);
 
 export function readInfo(worktree) {
   const file = join(worktree, INFO);
@@ -120,7 +133,7 @@ export function staticProblems(worktree, info, config) {
   if (config.database) {
     const db = value(config.database);
     if (db === undefined) problems.push(`${config.database.key} is not set in ${config.database.file}`);
-    else if (!db.includes(info.db)) problems.push(`${config.database.key} does not use this worktree's database ${info.db}`);
+    else if (!usesDb(db, info.db)) problems.push(`${config.database.key} does not use this worktree's database ${info.db}`);
   }
   return problems;
 }
@@ -129,7 +142,7 @@ export function whichdbProblems(worktree, info, config) {
   if (!config.whichdb) return [];
   const { code, out } = sh(config.whichdb, { cwd: worktree, env: flowEnv(info), timeout: 2 * 60 * 1000 });
   if (code !== 0) return [`whichdb failed:\n${out}`];
-  if (!out.includes(info.db)) return [`The app reaches "${out}", not ${info.db}. Stop: it may write to another project's data.`];
+  if (!usesDb(out, info.db)) return [`The app reaches "${out}", not ${info.db}. Stop: it may write to another project's data.`];
   return [];
 }
 
@@ -151,14 +164,15 @@ export async function prepareWorktree(dir, { issue } = {}) {
   const db = dbName(mainCheckout(worktree), String(issue ?? 'setup'));
   const appUrl = config.url?.replace(/\$\{FLOW_PORT\}|\$FLOW_PORT\b/g, String(port)) ?? null;
   excludeInfo(worktree);
-  const info = writeInfo(worktree, { issue: issue ?? null, port, db, appUrl });
+  const info = writeInfo(worktree, { issue: issue ?? null, port, db, appUrl, prepared: false });
   runStep('env', config.env, worktree, info);
   const problems = staticProblems(worktree, info, config);
   if (problems.length) stop(worktree, problems);
   runStep('prepare', config.prepare, worktree, info);
+  writeInfo(worktree, { prepared: true });
   const reached = whichdbProblems(worktree, info, config);
   if (reached.length) stop(worktree, reached);
-  return info;
+  return { ...info, prepared: true };
 }
 
 export function checkWorktree(dir) {
