@@ -18,7 +18,9 @@ The script is `node "${CLAUDE_PLUGIN_ROOT}/scripts/flow.mjs"`, called `flow` bel
 
 4. **Prove every command.** Run `prepare`, `dev`, `test`, `lint` and `typecheck` in the worktree. Open `url` and get in with test data. Record only what worked, and stop what you started.
    - Before running anything, check which database and services the settings point to. If any could be production, stop and ask.
-   - Check that the ports the project uses are free. If another project holds one, give this worktree its own ports in its own `.env` file, not in shell variables, which many tools do not pass on. Then confirm the app really connects to this worktree's database before starting anything that writes.
+   - Every worktree gets its own ports and database, or one card can write into another project's data. Write `env` so every port the app opens comes from `FLOW_PORT` to `FLOW_PORT+9` and the database name is `FLOW_DB`, all in git-ignored `.env` files: many tools ignore shell variables. List those keys in `ports` and `database`.
+   - Write `whichdb` so it prints the database the app really connects to, read through the app's own config loader, not by reading `.env` again.
+   - Prove it with `flow worktree prepare <setup worktree>`, then start `dev` and open `appUrl` from `flow worktree info <setup worktree>`.
    - `prepare` may copy a local `.env` file but must never contain its values.
    - If something already fails on the default branch, report it. Do not hide it.
 

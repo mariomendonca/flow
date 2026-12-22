@@ -10,6 +10,10 @@ prepare: cp ../.env .env && pnpm install # needs docker
 dev: pnpm dev
 url: http://localhost:5173/a?b=c: d
 test: pnpm test
+env: none
+ports: none
+database: none
+whichdb: none
 ---
 `;
 const ci = (on) => `name: CI\n${on}\njobs:\n  test:\n    if: github.event_name == 'pull_request'\n`;
@@ -77,4 +81,12 @@ test('doctor reports an old GitHub CLI', () => {
   const r = w.run('doctor');
   assert.equal(r.status, 1);
   assert.match(r.stdout, /✗[^\n]*2\.97/);
+});
+
+test('a board deleted on GitHub does not count as set up', () => {
+  const w = project();
+  w.write('replies.json', JSON.stringify([{ match: 'project view', code: 1, err: 'GraphQL: Could not resolve to a ProjectV2 with the number 7.' }]));
+  const r = w.run('doctor');
+  assert.equal(r.status, 1);
+  assert.match(r.stdout, /✗ the board exists: it was deleted on GitHub\. Remove ~\/\.flow\/config\.json, then run: flow board init/);
 });

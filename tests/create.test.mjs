@@ -11,6 +11,7 @@ const replies = [
   { match: 'repo view', out: { nameWithOwner: 'me/shop' } },
   { match: 'label list', out: LABELS },
   { match: 'issue create', out: `${url}\n` },
+  { match: 'issue view', out: { number: 41, url: 'https://github.com/me/shop/issues/41' } },
 ];
 const wrote = (w) => w.commands().filter((c) => /issue create|label create|item-add|item-edit/.test(c));
 
@@ -169,4 +170,19 @@ test('an update with a weak card changes nothing', () => {
   const r = w.run('card', 'update', url, w.write('c.md', template.replace('size: 180', 'size:')), '--status', 'Ready');
   assert.match(r.stderr, /size is missing/);
   assert.ok(!w.commands().some((c) => /issue edit|item-/.test(c)));
+});
+
+test('a pull request is not accepted as a blocker', () => {
+  const w = world([{ match: 'issue view 41', out: { number: 41, url: 'https://github.com/me/shop/pull/41' } }, ...replies], { board: true });
+  const r = w.run('card', 'create', w.write('c.md', template), '--status', 'Ready');
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /#41 is a pull request, not a card/);
+  assert.deepEqual(wrote(w), []);
+});
+
+test('a released blocker must exist too', () => {
+  const w = world([{ match: 'issue view 40', code: 1, err: 'GraphQL: Could not resolve to an issue or pull request with the number of 40.' }, ...replies], { board: true });
+  const r = w.run('card', 'create', w.write('c.md', template.replace('needs: 41, 42', 'needs: 40 released')), '--status', 'Ready');
+  assert.match(r.stderr, /#40 does not exist in me\/shop/);
+  assert.deepEqual(wrote(w), []);
 });

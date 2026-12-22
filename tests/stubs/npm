@@ -1,0 +1,4 @@
+#!/usr/bin/env node
+// Fake npm: logs its arguments.
+import { appendFileSync } from 'node:fs';
+appendFileSync(`${process.env.STUB_DIR}/npm.jsonl`, `${JSON.stringify(process.argv.slice(2))}\n`);
