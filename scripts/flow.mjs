@@ -46,7 +46,7 @@ const commands = {
   },
   status(_, { repo }) {
     const cards = listBoard().filter((card) => !repo || card.repo === repo);
-    for (const column of new Set(['Needs you', ...COLUMNS, 'No column'])) {
+    for (const column of new Set(['Needs you', ...COLUMNS, ...cards.map((c) => c.status), 'No column'])) {
       const inColumn = cards.filter((card) => card.status === column);
       if (!inColumn.length) continue;
       console.log(`\n${column} (${inColumn.length})`);

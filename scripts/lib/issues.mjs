@@ -25,7 +25,8 @@ const labelsOf = (card) => ['flow', card.type, card.risk === 'high' && 'risk:hig
 function checkBlockers(card, repo) {
   for (const need of card.needs.filter(Number.isInteger)) {
     try {
-      gh(['issue', 'view', String(need), '-R', repo, '--json', 'number']);
+      const { url } = ghJson(['issue', 'view', String(need), '-R', repo, '--json', 'number,url']);
+      if (/\/pull\/\d+$/.test(url ?? '')) throw new Error(`#${need} is a pull request, not a card`);
     } catch (error) {
       if (/could not resolve|not found/i.test(error.message)) throw new Error(`#${need} does not exist in ${repo}`);
       throw error;

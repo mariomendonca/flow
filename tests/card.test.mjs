@@ -128,3 +128,10 @@ test('CLI card check', () => {
   assert.equal(cli('card', 'check', join(dir, 'nope.md')).status, 1);
   assert.equal(cli('wat').status, 1);
 });
+
+test('TODO as an ordinary word is fine; as a placeholder it is not', () => {
+  assert.deepEqual(problems(good.replace('One or two sentences.', 'Show the TODO list on the home page')), []);
+  for (const text of ['TODO: pick the copy', 'TODO', 'Copy is TBD']) {
+    assert.match(problems(good.replace('One or two sentences.', text)).join('\n'), /not decided/, text);
+  }
+});
