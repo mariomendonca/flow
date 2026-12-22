@@ -2,25 +2,11 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { repoWorld, template, git } from './helpers.mjs';
-import { parseCard, renderBody } from '../scripts/lib/card.mjs';
+import { CARD, cardWorld, git } from './helpers.mjs';
+import { renderBody } from '../scripts/lib/card.mjs';
 
-const today = new Date().toLocaleDateString('en-CA');
-const url = 'https://github.com/me/project/issues/39';
-const card = parseCard(template.replace('needs: 41, 42', 'needs:'));
-
-function setup({ status = 'Ready', body = renderBody(card), extra = [] } = {}) {
-  const w = repoWorld([
-    ...extra,
-    { match: 'repo view', out: { nameWithOwner: 'me/project', defaultBranchRef: { name: 'main' } } },
-    { match: 'issue view 39', out: { number: 39, title: card.title, body, url } },
-    { match: 'project item-list', out: { items: [{ title: card.title, status, content: { url, repository: 'me/project' } }] } },
-  ]);
-  w.wt = join(w.dir, 'worktrees/me-project-39');
-  w.start = () => w.run('start', '39', '--dir', w.project);
-  w.remote = () => git(w.project, 'ls-remote', '--heads', 'origin').split('\n').map((l) => l.split('refs/heads/')[1]).filter(Boolean);
-  return w;
-}
+const { today, url, card } = CARD;
+const setup = cardWorld;
 const branch = `card/39-${'customer-sees-new-stamps-without-refreshing'.slice(0, 40)}`;
 
 test('start makes the batch, the worktree and moves the card to Building', () => {

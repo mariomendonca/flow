@@ -11,6 +11,7 @@ import { createCard, ensureLabels, placeCard, repoOf, updateCard } from './lib/i
 import { COLUMNS, initBoard, listBoard, readConfig } from './lib/board.mjs';
 import { checkWorktree, prepareWorktree, readInfo } from './lib/isolate.mjs';
 import { startCard } from './lib/start.mjs';
+import { askQuestion, openPr } from './lib/pr.mjs';
 
 const HELP = `Usage:
   flow board init
@@ -23,6 +24,8 @@ const HELP = `Usage:
   flow card update <issue-url> <file> --status Ready|Ideas [--dir <project>]
   flow card place <issue-url> --status <column> [--dir <project>]
   flow start <issue> [--dir <project>]
+  flow pr [<worktree>]
+  flow card ask <issue-url> <file>
   flow worktree prepare <dir> [--issue <n>]
   flow worktree check <dir>
   flow worktree info <dir>`;
@@ -101,6 +104,14 @@ const commands = {
     if (!url) throw new Error(HELP);
     placeCard(url, { status, maxLines: maxLines(dir) });
     console.log(`Moved to ${status}`);
+  },
+  pr([dir = '.']) {
+    console.log(openPr(dir));
+  },
+  'card ask'([url, file]) {
+    if (!url || !file) throw new Error(HELP);
+    askQuestion(url, file);
+    console.log(`Asked on the card and moved it to Needs you: ${url}`);
   },
   async start([issue], { dir }) {
     const info = await startCard(dir, issue);

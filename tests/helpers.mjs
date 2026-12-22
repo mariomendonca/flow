@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { parseCard, renderBody } from '../scripts/lib/card.mjs';
 
 export const root = new URL('..', import.meta.url).pathname;
 export const COLUMNS = ['Ideas', 'Ready', 'Building', 'Needs you', 'In batch', 'Done'];
@@ -57,4 +58,23 @@ export function repoWorld(replies = [], { flowMd = FLOW_MD, board = true } = {})
   git(project, 'commit', '-qm', 'start');
   git(project, 'push', '-q', 'origin', 'main');
   return Object.assign(w, { project, git: (...args) => git(project, ...args) });
+}
+
+// A project with card #39 in Ready, and gh answers for starting it.
+const today = new Date().toLocaleDateString('en-CA');
+const url = 'https://github.com/me/project/issues/39';
+const card = parseCard(template.replace('needs: 41, 42', 'needs:'));
+export const CARD = { today, url, card };
+
+export function cardWorld({ status = 'Ready', body = renderBody(card), extra = [] } = {}) {
+  const w = repoWorld([
+    ...extra,
+    { match: 'repo view', out: { nameWithOwner: 'me/project', defaultBranchRef: { name: 'main' } } },
+    { match: 'issue view 39', out: { number: 39, title: card.title, body, url } },
+    { match: 'project item-list', out: { items: [{ title: card.title, status, content: { url, repository: 'me/project' } }] } },
+  ]);
+  w.wt = join(w.dir, 'worktrees/me-project-39');
+  w.start = () => w.run('start', '39', '--dir', w.project);
+  w.remote = () => git(w.project, 'ls-remote', '--heads', 'origin').split('\n').map((l) => l.split('refs/heads/')[1]).filter(Boolean);
+  return w;
 }
