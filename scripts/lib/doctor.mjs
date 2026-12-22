@@ -4,7 +4,7 @@ import { parseFrontmatter } from './frontmatter.mjs';
 import { boardExists, readConfig } from './board.mjs';
 import { ghIsRecent } from './gh.mjs';
 
-const COMMANDS = ['prepare', 'dev', 'url', 'test'];
+const COMMANDS = ['prepare', 'env', 'dev', 'url', 'test', 'ports', 'database', 'whichdb'];
 
 function runsOnPullRequests(dir) {
   const folder = join(dir, '.github/workflows');

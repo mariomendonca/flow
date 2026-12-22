@@ -10,6 +10,10 @@ prepare: cp ../.env .env && pnpm install # needs docker
 dev: pnpm dev
 url: http://localhost:5173/a?b=c: d
 test: pnpm test
+env: none
+ports: none
+database: none
+whichdb: none
 ---
 `;
 const ci = (on) => `name: CI\n${on}\njobs:\n  test:\n    if: github.event_name == 'pull_request'\n`;

@@ -9,6 +9,7 @@ import { checkDeps, updateDep } from './lib/deps.mjs';
 import { doctor } from './lib/doctor.mjs';
 import { createCard, ensureLabels, placeCard, repoOf, updateCard } from './lib/issues.mjs';
 import { COLUMNS, initBoard, listBoard, readConfig } from './lib/board.mjs';
+import { checkWorktree, prepareWorktree, readInfo } from './lib/isolate.mjs';
 
 const HELP = `Usage:
   flow board init
@@ -19,7 +20,10 @@ const HELP = `Usage:
   flow card check <file> [--dir <project>]
   flow card create <file> --status Ready|Ideas [--dir <project>] [--dry-run]
   flow card update <issue-url> <file> --status Ready|Ideas [--dir <project>]
-  flow card place <issue-url> --status <column> [--dir <project>]`;
+  flow card place <issue-url> --status <column> [--dir <project>]
+  flow worktree prepare <dir> [--issue <n>]
+  flow worktree check <dir>
+  flow worktree info <dir>`;
 
 const CATALOGUE = fileURLToPath(new URL('../.claude-plugin/marketplace.json', import.meta.url));
 
@@ -96,6 +100,18 @@ const commands = {
     placeCard(url, { status, maxLines: maxLines(dir) });
     console.log(`Moved to ${status}`);
   },
+  async 'worktree prepare'([dir = '.'], { issue }) {
+    const info = await prepareWorktree(dir, { issue: issue ? Number(issue) : undefined });
+    console.log(`Isolated: ports ${info.port}-${info.port + 9}, database ${info.db}${info.appUrl ? `, app at ${info.appUrl}` : ''}`);
+  },
+  'worktree check'([dir = '.']) {
+    const problems = checkWorktree(dir);
+    if (problems.length) fail(['The worktree is not isolated:', ...problems.map((p) => `- ${p}`)]);
+    else console.log('isolated');
+  },
+  'worktree info'([dir = '.']) {
+    console.log(JSON.stringify(readInfo(dir), null, 2));
+  },
 };
 
 try {
@@ -107,11 +123,12 @@ try {
       status: { type: 'string' },
       update: { type: 'string' },
       sha: { type: 'string' },
+      issue: { type: 'string' },
       'dry-run': { type: 'boolean' },
     },
   });
   const name = [positionals.slice(0, 2).join(' '), positionals[0]].find((n) => Object.hasOwn(commands, n));
-  if (name) commands[name](positionals.slice(name.split(' ').length), values);
+  if (name) await commands[name](positionals.slice(name.split(' ').length), values);
   else fail(HELP);
 } catch (error) {
   fail(error.message);

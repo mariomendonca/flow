@@ -1,5 +1,5 @@
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
@@ -25,4 +25,36 @@ export function world(replies = [], { board = false } = {}) {
     config: () => (existsSync(join(dir, 'config.json')) ? JSON.parse(readFileSync(join(dir, 'config.json'), 'utf8')) : null),
     write(name, text) { writeFileSync(join(dir, name), text); return join(dir, name); },
   };
+}
+
+export const FLOW_MD = `---
+prepare: echo prepared >> prepare.log
+env: printf 'PORT=%s\\nDATABASE_URL=postgres://localhost:5432/%s\\n' "$FLOW_PORT" "$FLOW_DB" > .env
+dev: none
+url: http://localhost:$FLOW_PORT
+test: none
+ports: PORT
+database: DATABASE_URL
+whichdb: sed -n 's#.*/##p' .env | tail -1
+---
+`;
+
+export const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] }).trim();
+
+// A world with a real project: a bare origin and a clone on main, set up for flow.
+export function repoWorld(replies = [], { flowMd = FLOW_MD, board = true } = {}) {
+  const w = world(replies, { board });
+  const project = join(w.dir, 'project');
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', join(w.dir, 'origin.git')]);
+  execFileSync('git', ['clone', '-q', join(w.dir, 'origin.git'), project], { stdio: 'pipe' });
+  mkdirSync(join(project, 'docs'));
+  mkdirSync(join(project, '.github/workflows'), { recursive: true });
+  writeFileSync(join(project, '.gitignore'), '.env\nprepare.log\n');
+  writeFileSync(join(project, 'docs/flow.md'), flowMd);
+  writeFileSync(join(project, '.github/workflows/ci.yml'), 'on: pull_request\n');
+  git(project, 'checkout', '-q', '-b', 'main');
+  git(project, 'add', '-A');
+  git(project, 'commit', '-qm', 'start');
+  git(project, 'push', '-q', 'origin', 'main');
+  return Object.assign(w, { project, git: (...args) => git(project, ...args) });
 }
