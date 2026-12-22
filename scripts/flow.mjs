@@ -12,6 +12,7 @@ import { COLUMNS, initBoard, listBoard, readConfig } from './lib/board.mjs';
 import { checkWorktree, prepareWorktree, readInfo } from './lib/isolate.mjs';
 import { startCard } from './lib/start.mjs';
 import { askQuestion, openPr } from './lib/pr.mjs';
+import { ensureBrowser, uploadProof } from './lib/proof.mjs';
 
 const HELP = `Usage:
   flow board init
@@ -26,6 +27,8 @@ const HELP = `Usage:
   flow start <issue> [--dir <project>]
   flow pr [<worktree>]
   flow card ask <issue-url> <file>
+  flow browser
+  flow proof <pr-url> --report <file> [<image>...]
   flow worktree prepare <dir> [--issue <n>]
   flow worktree check <dir>
   flow worktree info <dir>`;
@@ -105,6 +108,13 @@ const commands = {
     placeCard(url, { status, maxLines: maxLines(dir) });
     console.log(`Moved to ${status}`);
   },
+  browser() {
+    console.log(ensureBrowser());
+  },
+  proof([url, ...images], { report }) {
+    if (!url) throw new Error(HELP);
+    console.log(uploadProof(url, report, images));
+  },
   pr([dir = '.']) {
     console.log(openPr(dir));
   },
@@ -141,6 +151,7 @@ try {
       update: { type: 'string' },
       sha: { type: 'string' },
       issue: { type: 'string' },
+      report: { type: 'string' },
       'dry-run': { type: 'boolean' },
     },
   });
