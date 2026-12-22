@@ -15,6 +15,7 @@ export function world(replies = [], { board = false } = {}) {
   const env = { ...process.env, FLOW_HOME: dir, FLOW_GH: join(root, 'tests/stubs/gh'), STUB_DIR: dir };
   return {
     dir,
+    env,
     run: (...args) => spawnSync('node', [join(existsSync(join(dir, 'scripts')) ? dir : root, 'scripts/flow.mjs'), ...args], { encoding: 'utf8', env, cwd: dir }),
     calls: () => {
       const log = join(dir, 'log.jsonl');

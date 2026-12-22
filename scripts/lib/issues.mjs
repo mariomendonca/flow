@@ -23,7 +23,7 @@ export function ensureLabels(repo) {
 const labelsOf = (card) => ['flow', card.type, card.risk === 'high' && 'risk:high', card.ui && 'ui'].filter(Boolean);
 
 function checkBlockers(card, repo) {
-  for (const need of card.needs.filter(Number.isInteger)) {
+  for (const need of [...card.needs, ...(card.released ?? [])].filter(Number.isInteger)) {
     try {
       const { url } = ghJson(['issue', 'view', String(need), '-R', repo, '--json', 'number,url']);
       if (/\/pull\/\d+$/.test(url ?? '')) throw new Error(`#${need} is a pull request, not a card`);

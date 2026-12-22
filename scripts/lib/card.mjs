@@ -34,9 +34,18 @@ function parseSections(body) {
   return { notes, sections: Object.fromEntries(Object.entries(sections).map(([name, lines]) => [name, lines.join('\n').trim()])) };
 }
 
+// "40 released" waits until #40 is in main, not only in the batch.
 // Entries that are not issue numbers stay as text so checkCard can report them.
-const parseNeeds = (text = '') =>
-  text.split(',').map((s) => s.trim()).filter(Boolean).map((s) => (/^#?\d+$/.test(s) ? Number(s.replace('#', '')) : s));
+function parseNeeds(text = '') {
+  const needs = [];
+  const released = [];
+  for (const entry of text.split(',').map((s) => s.trim()).filter(Boolean)) {
+    const match = entry.match(/^#?(\d+)( +released)?$/i);
+    if (!match) needs.push(entry);
+    else (match[2] ? released : needs).push(Number(match[1]));
+  }
+  return { needs, released };
+}
 
 export function parseCard(text) {
   const { data, body } = parseFrontmatter(text);
@@ -49,7 +58,7 @@ export function parseCard(text) {
     type: data.type ?? '',
     risk: data.risk ?? '',
     ui: data.ui === 'true',
-    needs: parseNeeds(data.needs),
+    ...parseNeeds(data.needs),
     size: /^\d+$/.test(data.size ?? '') ? Number(data.size) : null,
     sections,
     notes,
@@ -73,7 +82,9 @@ export function checkCard(card, { maxLines = MAX_LINES } = {}) {
   const add = (text) => problems.push(text);
 
   if (!['low', 'high'].includes(card.risk)) add('risk must be low or high');
-  for (const need of card.needs) if (typeof need !== 'number') add(`needs must be issue numbers, not "${need}"`);
+  for (const need of card.needs) if (typeof need !== 'number') add(`needs must be issue numbers, or "N released", not "${need}"`);
+  const all = [...card.needs, ...card.released];
+  for (const n of new Set(all.filter((n, i) => all.indexOf(n) !== i))) add(`#${n} appears twice in needs`);
   if (!card.size) add('size is missing: estimate the changed production lines');
   else if (card.size > maxLines) add(`${card.size} lines is too big for one PR: the limit is ${maxLines}, so split the card`);
 
@@ -122,9 +133,10 @@ export function checkCard(card, { maxLines = MAX_LINES } = {}) {
 }
 
 export function renderBody(card) {
-  const { type, risk, ui, needs, size } = card;
-  const parts = [`<!-- flow-card ${JSON.stringify({ type, risk, ui, needs, size })} -->`];
-  if (needs.length) parts.push(`**Needs:** ${needs.map((n) => `#${n}`).join(', ')}`);
+  const { type, risk, ui, needs, released = [], size } = card;
+  const parts = [`<!-- flow-card ${JSON.stringify({ type, risk, ui, needs, released, size })} -->`];
+  const blockers = [...needs.map((n) => `#${n}`), ...released.map((n) => `#${n} (released)`)];
+  if (blockers.length) parts.push(`**Needs:** ${blockers.join(', ')}`);
   for (const [name, text] of Object.entries(card.sections)) {
     parts.push(`## ${name[0].toUpperCase()}${name.slice(1)}\n${text}`);
   }
@@ -146,6 +158,7 @@ export function parseBody(title, body) {
     risk: meta.risk ?? '',
     ui: meta.ui === true,
     needs: Array.isArray(meta.needs) ? meta.needs : [],
+    released: Array.isArray(meta.released) ? meta.released : [],
     size: typeof meta.size === 'number' ? meta.size : null,
     sections,
     notes,

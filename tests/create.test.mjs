@@ -179,3 +179,10 @@ test('a pull request is not accepted as a blocker', () => {
   assert.match(r.stderr, /#41 is a pull request, not a card/);
   assert.deepEqual(wrote(w), []);
 });
+
+test('a released blocker must exist too', () => {
+  const w = world([{ match: 'issue view 40', code: 1, err: 'GraphQL: Could not resolve to an issue or pull request with the number of 40.' }, ...replies], { board: true });
+  const r = w.run('card', 'create', w.write('c.md', template.replace('needs: 41, 42', 'needs: 40 released')), '--status', 'Ready');
+  assert.match(r.stderr, /#40 does not exist in me\/shop/);
+  assert.deepEqual(wrote(w), []);
+});

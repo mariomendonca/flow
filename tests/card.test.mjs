@@ -135,3 +135,20 @@ test('TODO as an ordinary word is fine; as a placeholder it is not', () => {
     assert.match(problems(good.replace('One or two sentences.', text)).join('\n'), /not decided/, text);
   }
 });
+
+const released = good.replace('needs: 41, 42', 'needs: 41, 40 released');
+
+test('a blocker can be required to be released first', () => {
+  const card = parseCard(released);
+  assert.deepEqual(card.needs, [41]);
+  assert.deepEqual(card.released, [40]);
+  assert.deepEqual(problems(released), []);
+  const body = renderBody(card);
+  assert.match(body, /\*\*Needs:\*\* #41, #40 \(released\)/);
+  assert.deepEqual(parseBody(card.title, body), card);
+});
+
+test('released blockers are checked like the others', () => {
+  assert.match(problems(good.replace('needs: 41, 42', 'needs: 40 shipped')).join('\n'), /needs must be issue numbers, or "N released", not "40 shipped"/);
+  assert.match(problems(good.replace('needs: 41, 42', 'needs: 40, 40 released')).join('\n'), /#40 appears twice in needs/);
+});
