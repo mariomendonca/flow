@@ -82,6 +82,8 @@ const WRAPPERS = {
   sudo: ['-u', '-g', '-h', '-p', '-C', '-D', '-r', '-t', '-U'],
   command: [], exec: ['-a'], nohup: [], time: [], nice: ['-n'], npx: ['-p', '--package'], bunx: [], '--': [],
 };
+// Shell words that come before a command, as in `if true; then git push ...; fi`.
+const SHELL_WORDS = new Set(['if', 'then', 'else', 'elif', 'fi', 'do', 'done', 'while', 'until', '!', '{', '}', 'esac']);
 const TWO_WORD_WRAPPERS = ['pnpm dlx', 'yarn dlx', 'npm exec', 'pnpm exec', 'yarn exec'];
 // Returns the real command, plus any text a wrapper will run as a command of its own.
 function unwrap(tokens) {
@@ -89,7 +91,7 @@ function unwrap(tokens) {
   const inner = [];
   for (;;) {
     const word = tokens[i] ?? '';
-    if (/^\w+=/.test(word)) i++;
+    if (/^\w+=/.test(word) || SHELL_WORDS.has(word)) i++;
     else if (Object.hasOwn(WRAPPERS, word)) {
       const takesValue = WRAPPERS[word];
       i++;

@@ -23,6 +23,9 @@ const blocked = [
   'npx vercel --prod', 'pnpm dlx vercel --prod', 'bunx wrangler deploy', 'FOO=1 env BAR=2 git push -f',
   'gh pr "merge" 12 --merge', 'git push "--no-verify" origin card/1-a', "git push origin 'HEAD:main'", 'env -u GH_DEBUG gh pr merge 12 --merge',
   'env -S "gh pr merge 1"', 'sudo -u me git push origin main', 'echo "$(gh pr merge 1)"', 'timeout 10 gh pr merge 1', 'gh pr -R o/r merge 1',
+  'if [ "$(git rev-list --count HEAD..origin/main)" = 0 ]; then git push origin HEAD:main; echo "push exit $?"; fi',
+  'if true; then :; else git push origin main; fi', 'for x in 1; do gh pr merge 1; done', 'while true; do git push origin main; done',
+  'until false; do git push origin main; done', '! git push origin main', '{ git push origin main; }', 'case x in x) gh pr merge 1;; esac',
 ];
 const passes = ['git push -u origin card/1-a', 'git status', 'gh pr view 12', 'npm test', 'git log main..HEAD', 'echo "do not merge to main"',
   "git commit -F - <<'EOF'\nfix: x\n\ngit push origin main\nEOF", 'gh pr create --title "merge the forms"', 'git commit -m "gh pr merge is not for cards"'];
