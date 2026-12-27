@@ -121,3 +121,13 @@ test('a start that failed during prepare runs prepare again next time', () => {
   assert.equal(r.status, 0, r.stderr);
   assert.equal(readFileSync(join(w.wt, 'prepare.log'), 'utf8'), 'prepared\n');
 });
+
+test('preparing a card worktree again keeps its card and database', () => {
+  const w = setup();
+  assert.equal(w.start().status, 0);
+  const read = () => JSON.parse(readFileSync(join(w.wt, '.flow-card.json'), 'utf8'));
+  const before = read();
+  assert.equal(w.run('worktree', 'prepare', w.wt).status, 0);
+  assert.equal(read().issue, 39);
+  assert.equal(read().db, before.db);
+});

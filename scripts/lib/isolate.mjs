@@ -9,6 +9,7 @@ import { git, gitOk, sh } from './run.mjs';
 import { MAX_LINES } from './card.mjs';
 
 export const FIRST_PORT = 4100;
+const firstPort = () => Number(process.env.FLOW_FIRST_PORT) || FIRST_PORT;
 const SLOTS = 90;
 const WIDTH = 10;
 const INFO = '.flow-card.json';
@@ -29,6 +30,7 @@ export function flowConfig(dir) {
   if (!existsSync(file)) throw new Error(`${dir} has no docs/flow.md. Run /flow:setup first.`);
   const { data } = parseFrontmatter(readFileSync(file, 'utf8'));
   return {
+    install: command(data.install),
     prepare: command(data.prepare),
     env: command(data.env),
     dev: command(data.dev),
@@ -61,13 +63,13 @@ export async function allocateSlot(worktree) {
   if (!slots[worktree]) {
     const taken = new Set(Object.values(slots));
     for (let k = 0; k < SLOTS && !slots[worktree]; k++) {
-      const base = FIRST_PORT + k * WIDTH;
+      const base = firstPort() + k * WIDTH;
       if (taken.has(base)) continue;
       let free = true;
       for (let p = base; p < base + WIDTH && free; p++) free = await isFree(p);
       if (free) slots[worktree] = base;
     }
-    if (!slots[worktree]) throw new Error(`No free ports between ${FIRST_PORT} and ${FIRST_PORT + SLOTS * WIDTH - 1}. Remove old worktrees in ${join(flowHome(), 'worktrees')}.`);
+    if (!slots[worktree]) throw new Error(`No free ports between ${firstPort()} and ${firstPort() + SLOTS * WIDTH - 1}. Remove old worktrees in ${join(flowHome(), 'worktrees')}.`);
   }
   mkdirSync(flowHome(), { recursive: true });
   writeFileSync(file, `${JSON.stringify(slots, null, 2)}\n`);
@@ -76,19 +78,26 @@ export async function allocateSlot(worktree) {
 
 const mainCheckout = (worktree) => dirname(git(['rev-parse', '--path-format=absolute', '--git-common-dir'], { cwd: worktree }));
 
-// Unique per project: the GitHub owner and name, or the folder name plus a hash of its path.
+const hash = (text, length) => createHash('sha1').update(text).digest('hex').slice(0, length);
+
+// Unique per project and card. Normalising and shortening can make two names look alike, so a hash of the
+// project's identity (GitHub owner and name, or the folder's path) always stays in, and so does the card.
 export function dbName(project, name) {
   let remote = '';
   try {
     remote = git(['remote', 'get-url', 'origin'], { cwd: project });
   } catch {}
   const github = remote.match(/github\.com[:/]([^/]+)\/(.+?)(?:\.git)?\/?$/);
-  const id = github ? `${github[1]}_${github[2]}` : `${basename(project)}_${createHash('sha1').update(project).digest('hex').slice(0, 6)}`;
-  return `flow_${id}_${name}`.toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 63);
+  const identity = github ? `${github[1]}/${github[2]}`.toLowerCase() : project;
+  const label = github ? `${github[1]}_${github[2]}` : basename(project);
+  const clean = (text) => text.toLowerCase().replace(/[^a-z0-9_]/g, '_');
+  const suffix = `_${hash(identity, 6)}_${clean(name)}`;
+  return `flow_${clean(label)}`.slice(0, 63 - suffix.length) + suffix;
 }
 
-// "flow_x_3" must not match "flow_x_31".
-const usesDb = (text, db) => new RegExp(`(^|[^a-z0-9_])${db}($|[^a-z0-9_])`).test(text);
+// The database part of an address like postgres://host:5432/name?ssl=1, or the value itself.
+const databaseOf = (value) => (value.includes('://') ? decodeURIComponent(value.split('?')[0].split('/').pop() ?? '') : value.trim());
+const lastLine = (out) => out.trim().split('\n').pop().trim();
 
 export function readInfo(worktree) {
   const file = join(worktree, INFO);
@@ -133,7 +142,7 @@ export function staticProblems(worktree, info, config) {
   if (config.database) {
     const db = value(config.database);
     if (db === undefined) problems.push(`${config.database.key} is not set in ${config.database.file}`);
-    else if (!usesDb(db, info.db)) problems.push(`${config.database.key} does not use this worktree's database ${info.db}`);
+    else if (databaseOf(db) !== info.db) problems.push(`${config.database.key} does not use this worktree's database ${info.db}`);
   }
   return problems;
 }
@@ -142,7 +151,7 @@ export function whichdbProblems(worktree, info, config) {
   if (!config.whichdb) return [];
   const { code, out } = sh(config.whichdb, { cwd: worktree, env: flowEnv(info), timeout: 2 * 60 * 1000 });
   if (code !== 0) return [`whichdb failed:\n${out}`];
-  if (!usesDb(out, info.db)) return [`The app reaches "${out}", not ${info.db}. Stop: it may write to another project's data.`];
+  if (lastLine(out) !== info.db) return [`The app reaches "${lastLine(out)}", not ${info.db}. Stop: it may write to another project's data.`];
   return [];
 }
 
@@ -156,23 +165,26 @@ function runStep(name, cmd, worktree, info) {
   if (code !== 0) throw new Error(`"${name}" from docs/flow.md failed in ${worktree}:\n${out}`);
 }
 
-// env writes the git-ignored settings. They are checked before prepare, which may write to a database.
+// env writes the git-ignored settings. Then the database the app would use is checked, before prepare can write to it.
+// install runs before that check for apps whose config loader needs their dependencies.
 export async function prepareWorktree(dir, { issue } = {}) {
   const worktree = resolve(dir);
   const config = flowConfig(worktree);
+  const saved = existsSync(join(worktree, INFO)) ? readInfo(worktree) : {};
+  const card = issue ?? saved.issue ?? null;
   const port = await allocateSlot(worktree);
-  const db = dbName(mainCheckout(worktree), String(issue ?? 'setup'));
+  const db = dbName(mainCheckout(worktree), card ? String(card) : `setup_${hash(worktree, 4)}`);
   const appUrl = config.url?.replace(/\$\{FLOW_PORT\}|\$FLOW_PORT\b/g, String(port)) ?? null;
   excludeInfo(worktree);
-  const info = writeInfo(worktree, { issue: issue ?? null, port, db, appUrl, prepared: false });
+  const info = writeInfo(worktree, { issue: card, port, db, appUrl, prepared: false });
   runStep('env', config.env, worktree, info);
   const problems = staticProblems(worktree, info, config);
   if (problems.length) stop(worktree, problems);
-  runStep('prepare', config.prepare, worktree, info);
-  writeInfo(worktree, { prepared: true });
+  runStep('install', config.install, worktree, info);
   const reached = whichdbProblems(worktree, info, config);
   if (reached.length) stop(worktree, reached);
-  return { ...info, prepared: true };
+  runStep('prepare', config.prepare, worktree, info);
+  return writeInfo(worktree, { prepared: true });
 }
 
 export function checkWorktree(dir) {

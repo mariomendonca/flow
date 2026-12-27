@@ -13,7 +13,9 @@ export function world(replies = [], { board = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'flow-'));
   writeFileSync(join(dir, 'replies.json'), JSON.stringify(replies));
   if (board) writeFileSync(join(dir, 'config.json'), JSON.stringify({ number: 7, url: 'https://github.com/users/me/projects/7' }));
-  const env = { ...process.env, FLOW_HOME: dir, FLOW_GH: join(root, 'tests/stubs/gh'), STUB_DIR: dir };
+  // A random port range per world, so tests pass while a real flow app uses 4100.
+  const FLOW_FIRST_PORT = String(20000 + Math.floor(Math.random() * 400) * 100);
+  const env = { ...process.env, FLOW_HOME: dir, FLOW_GH: join(root, 'tests/stubs/gh'), STUB_DIR: dir, FLOW_FIRST_PORT };
   return {
     dir,
     env,
