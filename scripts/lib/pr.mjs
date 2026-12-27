@@ -7,7 +7,8 @@ import { flowConfig, readInfo } from './isolate.mjs';
 import { git } from './run.mjs';
 
 const NOT_PRODUCTION = [
-  /(^|\/)(tests?|__tests__|spec|e2e|fixtures?|docs)\//,
+  /(^|\/)(tests?|__tests__|spec|e2e|fixtures?)\//,
+  /^docs\//,
   /\.(test|spec)\.[^/]+$/,
   /\.snap$/,
   /\.md$/,
@@ -16,8 +17,9 @@ const NOT_PRODUCTION = [
 
 // Tests, docs, lock files and binaries do not make a PR harder to review, so they do not count.
 export function productionLines(worktree, base) {
-  const out = git(['diff', '--numstat', '--no-renames', `origin/${base}...HEAD`], { cwd: worktree });
-  const files = out.split('\n').filter(Boolean).map((line) => {
+  // -z keeps file names as they are; without it git quotes names like "gu\303\255a.md".
+  const out = git(['diff', '--numstat', '-z', '--no-renames', `origin/${base}...HEAD`], { cwd: worktree });
+  const files = out.split('\0').filter(Boolean).map((line) => {
     const [added, deleted, path] = line.split('\t');
     return { path, lines: added === '-' ? 0 : Number(added) + Number(deleted) };
   }).filter((f) => f.lines && !NOT_PRODUCTION.some((re) => re.test(f.path)));
@@ -47,8 +49,10 @@ export function openPr(dir) {
   }
 
   git(['push', '-q', '-u', 'origin', branch], { cwd: worktree });
-  const [open] = ghJson(['pr', 'list', '-R', repo, '--head', branch, '--state', 'open', '--json', 'url']);
-  if (open) return open.url;
+  const open = ghJson(['pr', 'list', '-R', repo, '--head', branch, '--state', 'open', '--json', 'url,baseRefName']);
+  const same = open.find((pr) => pr.baseRefName === base);
+  if (same) return same.url;
+  if (open.length) refuse(`${open[0].url} targets ${open[0].baseRefName}, but this card now goes into ${base}. Close it or change its base, then run flow pr again.`);
   const card = ghJson(['issue', 'view', String(issue), '-R', repo, '--json', 'title,body']);
   const doneWhen = (parseBody(card.title, card.body).sections['done when'] ?? '').replace(/^([-*+]) \[[xX]\] /gm, '$1 [ ] ');
   const body = `Card: #${issue}\n\n${total} production lines (limit ${maxLines}).\n\n## Done when\n${doneWhen}\n`;

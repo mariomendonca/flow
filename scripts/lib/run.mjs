@@ -14,7 +14,8 @@ export function gitOk(args, { cwd } = {}) {
 }
 
 export function sh(command, { cwd, env, timeout = 30 * 60 * 1000 } = {}) {
-  const result = spawnSync('sh', ['-c', command], { cwd, env: { ...process.env, ...env }, timeout, encoding: 'utf8', maxBuffer: 100 * 1024 * 1024 });
+  // SIGKILL, because a command may ignore the polite signal and keep flow waiting forever.
+  const result = spawnSync('sh', ['-c', command], { cwd, env: { ...process.env, ...env }, timeout, killSignal: 'SIGKILL', encoding: 'utf8', maxBuffer: 100 * 1024 * 1024 });
   const out = `${result.stdout ?? ''}${result.stderr ?? ''}`.trim();
   if (result.error?.code === 'ETIMEDOUT') return { code: 124, out: `${out}\n(stopped after ${timeout / 1000} seconds)`.trim() };
   return { code: result.status ?? 1, out };

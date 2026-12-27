@@ -27,8 +27,15 @@ test('the browser is installed once, outside any project', () => {
 
   const again = proofWorld([]);
   mkdirSync(join(again.dir, 'browser/node_modules/playwright'), { recursive: true });
+  writeFileSync(join(again.dir, 'browser/.chromium-ready'), '');
   assert.equal(again.run('browser').status, 0);
   assert.deepEqual(again.npm(), []);
+
+  const half = proofWorld([]);
+  mkdirSync(join(half.dir, 'browser/node_modules/playwright'), { recursive: true });
+  assert.equal(half.run('browser').status, 0);
+  assert.deepEqual(half.npm(), [['exec', '--prefix', join(half.dir, 'browser'), '--', 'playwright', 'install', 'chromium']], 'a failed browser download is retried');
+  assert.ok(existsSync(join(half.dir, 'browser/.chromium-ready')));
 });
 
 test('proof goes to a new orphan branch and into a PR comment', () => {
@@ -49,7 +56,7 @@ test('proof goes to a new orphan branch and into a PR comment', () => {
   assert.equal(body.content, png.toString('base64'));
   const comment = calls.find((c) => c.args.join(' ').startsWith('pr comment'));
   assert.match(comment.input, /the stamp appears \(R1\)/);
-  assert.match(comment.input, /!\[after\.png\]\(https:\/\/github\.com\/me\/project\/blob\/flow-proof\/card-39\/pr-12\/\d{8}T\d{6}\/after\.png\?raw=true\)/);
+  assert.match(comment.input, /!\[after\.png\]\(https:\/\/github\.com\/me\/project\/blob\/flow-proof\/card-39\/pr-12\/\d{8}T\d{6}\/1-after\.png\?raw=true\)/);
   assert.match(comment.input, /!\[phone\.png\]/);
 });
 
@@ -67,4 +74,14 @@ test('only images and videos under 10 MB are uploaded', () => {
     assert.match(r.stderr, new RegExp(name.replace('.', '\\.')));
     assert.deepEqual(w.calls(), []);
   }
+});
+
+test('two files with the same name get different places', () => {
+  const w = proofWorld([{ match: 'git/ref/heads/flow-proof', out: { object: { sha: 'x' } } }]);
+  mkdirSync(join(w.dir, 'desktop'));
+  mkdirSync(join(w.dir, 'phone'));
+  const r = w.run('proof', prUrl, '--report', w.write('r.md', 'ok'), w.image('desktop/after.png'), w.image('phone/after.png'));
+  assert.equal(r.status, 0, r.stderr);
+  const paths = w.commands().filter((c) => c.includes('/contents/')).map((c) => c.match(/contents\/(\S+)/)[1]);
+  assert.equal(new Set(paths).size, 2);
 });

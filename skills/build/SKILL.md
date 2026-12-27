@@ -10,7 +10,7 @@ The card is the approved design. The user decided everything in it and will not 
 
 The script is `node "${CLAUDE_PLUGIN_ROOT}/scripts/flow.mjs"`, called `flow` below.
 
-1. **Get the worktree.** If the current folder has no `.flow-card.json`, run `flow start <issue> --dir <project>` from the project and continue in the folder it prints. Never change code in the project's main checkout. If `start` refuses, tell the user what it said and stop.
+1. **Get the worktree.** If the current folder has a `.flow-card.json`, run `flow worktree info .` and compare its `issue` with the card you were asked to build. If they differ, or there is no such file, run `flow start <issue> --dir <project>` (the project is `main` in the info, or the current checkout) and continue in the folder it prints. Never change code in the project's main checkout or in another card's worktree. If `start` refuses, tell the user what it said and stop.
 
 2. **Read.** The card (`gh issue view <issue>`), `docs/flow.md` and the docs it links to. For a card labelled `ui`: `docs/design.md` and the make-interfaces-feel-better skill, and the animate skill if the card has motion. If the card's PR already has a check comment with failures, fixing those is the whole task.
    Do not start a brainstorming or planning skill: that work is done.

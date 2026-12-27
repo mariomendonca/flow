@@ -64,7 +64,9 @@ export async function startCard(dir, issueArg) {
     const all = found.length ? found : whichdbProblems(wt, info, config);
     if (all.length) refuse([`The worktree is not isolated: ${wt}`, ...all.map((p) => `- ${p}`)]);
   }
-  const info = writeInfo(wt, { url, repo, title, branch, base, main: project });
+  // A resumed worktree stays on its branch, even if the card's title changed since.
+  const current = git(['branch', '--show-current'], { cwd: wt });
+  const info = writeInfo(wt, { url, repo, title, branch: current || branch, base, main: project });
   placeOnBoard(url, 'Building');
   return { ...info, path: wt };
 }

@@ -81,7 +81,7 @@ test('a PR is refused without "Closes #39", when too big, or with uncommitted wo
 });
 
 test('an open PR for the card is reused', () => {
-  const w = started([{ match: 'pr list', out: [{ url: prUrl }] }]);
+  const w = started([{ match: 'pr list', out: [{ url: prUrl, baseRefName: `batch/${today}` }] }]);
   w.file('src/a.ts', lines(3));
   w.commit('fix: x\n\nCloses #39');
   const r = w.pr();
@@ -98,4 +98,25 @@ test('a question goes on the card, which moves to Needs you', () => {
   assert.deepEqual(comment.args, ['issue', 'comment', url, '--body-file', '-']);
   assert.match(comment.input, /flow needs you[\s\S]*Keep the old button\? I recommend yes\./);
   assert.ok(w.commands().includes(`project item-edit 7 --owner @me --url ${url} --field Status --value Needs you`));
+});
+
+test('docs folders deeper in the app are code; unusual file names are read right', () => {
+  const w = started();
+  w.file('app/docs/page.tsx', lines(7));
+  w.file('docs/guía.md', lines(600));
+  w.file('src/naïve.ts', lines(3));
+  w.commit('one');
+  const { total, files } = productionLines(w.wt, `batch/${today}`);
+  assert.deepEqual(files.map((f) => f.path).sort(), ['app/docs/page.tsx', 'src/naïve.ts']);
+  assert.equal(total, 10);
+});
+
+test('an open PR into another batch is not reused', () => {
+  const w = started([{ match: 'pr list', out: [{ url: prUrl, baseRefName: 'batch/2020-01-01' }] }]);
+  w.file('src/a.ts', lines(3));
+  w.commit('fix: x\n\nCloses #39');
+  const r = w.pr();
+  assert.equal(r.status, 1);
+  assert.match(r.stderr, /pull\/12 targets batch\/2020-01-01/);
+  assert.ok(!w.commands().some((c) => c.startsWith('pr create')));
 });

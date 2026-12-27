@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { basename, extname, join } from 'node:path';
 import { gh, ghJson } from './gh.mjs';
 import { flowHome } from './isolate.mjs';
@@ -12,10 +12,13 @@ const README = 'Screenshots from flow checks. Not product code.\n';
 // Installed once for all projects, so no project gains a dependency. Scripts saved in this folder can import playwright.
 export function ensureBrowser() {
   const folder = join(flowHome(), 'browser');
-  if (existsSync(join(folder, 'node_modules/playwright'))) return folder;
+  const ready = join(folder, '.chromium-ready');
+  if (existsSync(ready)) return folder;
   mkdirSync(folder, { recursive: true });
-  npm(['install', '--prefix', folder, 'playwright@1']);
+  if (!existsSync(join(folder, 'node_modules/playwright'))) npm(['install', '--prefix', folder, 'playwright@1']);
+  // Marked only after the browser download worked, so a failed download is tried again.
   npm(['exec', '--prefix', folder, '--', 'playwright', 'install', 'chromium']);
+  writeFileSync(ready, '');
   return folder;
 }
 
@@ -51,8 +54,9 @@ export function uploadProof(prUrl, reportFile, images) {
   const issue = body?.match(/^Card: #(\d+)/m)?.[1] ?? 'none';
   const stamp = new Date().toISOString().replace(/[-:]/g, '').slice(0, 15);
   if (images.length) ensureProofBranch(repo);
-  const links = images.map((file) => {
-    const path = `card-${issue}/pr-${pr}/${stamp}/${basename(file)}`;
+  // Numbered, so desktop/after.png and phone/after.png do not land on the same path.
+  const links = images.map((file, i) => {
+    const path = `card-${issue}/pr-${pr}/${stamp}/${i + 1}-${basename(file)}`;
     post(`repos/${repo}/contents/${path}`, { message: `Proof for #${issue}`, content: readFileSync(file).toString('base64'), branch: BRANCH }, 'PUT');
     return `![${basename(file)}](https://github.com/${repo}/blob/${BRANCH}/${path}?raw=true)`;
   });

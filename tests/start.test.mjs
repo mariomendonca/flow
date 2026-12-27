@@ -131,3 +131,27 @@ test('preparing a card worktree again keeps its card and database', () => {
   assert.equal(read().issue, 39);
   assert.equal(read().db, before.db);
 });
+
+test('a batch with no commits yet stays open while a card uses it', async () => {
+  const w = setup();
+  assert.equal(w.start().status, 0);
+  writeFileSync(join(w.project, 'later.txt'), 'x');
+  w.git('add', 'later.txt');
+  w.git('commit', '-qm', 'later');
+  w.git('push', '-q', 'origin', 'main');
+  const { openBatch } = await import('../scripts/lib/batch.mjs');
+  assert.equal(openBatch(w.project, { defaultBranch: 'main', today: '2099-01-01' }), `batch/${today}`);
+  rmSync(w.wt, { recursive: true, force: true });
+  w.git('worktree', 'prune');
+  assert.equal(openBatch(w.project, { defaultBranch: 'main', today: '2099-01-01' }), 'batch/2099-01-01');
+});
+
+test('a resumed worktree keeps its branch when the card title changed', () => {
+  const w = setup();
+  assert.equal(w.start().status, 0);
+  const replies = JSON.parse(readFileSync(join(w.dir, 'replies.json'), 'utf8'));
+  for (const r of replies) if (r.match === 'issue view 39') r.out.title = 'A new title';
+  writeFileSync(join(w.dir, 'replies.json'), JSON.stringify(replies));
+  assert.equal(w.start().status, 0);
+  assert.equal(JSON.parse(readFileSync(join(w.wt, '.flow-card.json'), 'utf8')).branch, branch);
+});
