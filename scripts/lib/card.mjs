@@ -12,7 +12,8 @@ const NEEDS_LINE = /^\*\*Needs:\*\* #.*$/m;
 const isNone = (text) => /^[-*\s]*(none|nothing)?\.?\s*$/i.test(text);
 // Upper case only: "todo" is an ordinary word in Portuguese and Spanish. "TODO list" is a thing, not a placeholder.
 const isUndecided = (text) =>
-  /\bTBD\b/.test(text) || /\bTODO\s*:/.test(text) || /^[-*\s]*(TODO|\?+|\.{3}|…)\s*$/m.test(text);
+  /\bTBD\b/.test(text) || /\bTODO\s*:/.test(text)
+  || /^[-*+\s]*(\[[ xX]\]\s*)?(\**R\d+\**[:.]\s*)?(TODO|\?+|\.{3}|…)\s*(\(R\d+\))?\s*$/m.test(text);
 
 // Returns the sections, plus a note for every piece of text that would otherwise be lost.
 function parseSections(body) {
@@ -41,8 +42,9 @@ function parseNeeds(text = '') {
   const released = [];
   for (const entry of text.split(',').map((s) => s.trim()).filter(Boolean)) {
     const match = entry.match(/^#?(\d+)( +released)?$/i);
-    if (!match) needs.push(entry);
-    else (match[2] ? released : needs).push(Number(match[1]));
+    const n = match && Number(match[1]);
+    if (!match || !Number.isSafeInteger(n) || n < 1) needs.push(entry);
+    else (match[2] ? released : needs).push(n);
   }
   return { needs, released };
 }

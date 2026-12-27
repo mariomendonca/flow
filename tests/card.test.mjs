@@ -152,3 +152,15 @@ test('released blockers are checked like the others', () => {
   assert.match(problems(good.replace('needs: 41, 42', 'needs: 40 shipped')).join('\n'), /needs must be issue numbers, or "N released", not "40 shipped"/);
   assert.match(problems(good.replace('needs: 41, 42', 'needs: 40, 40 released')).join('\n'), /#40 appears twice in needs/);
 });
+
+test('TODO as a whole rule or check is still a placeholder', () => {
+  assert.match(problems(good.replace('- R1: A new stamp appears within 5 seconds', '- R1: TODO')).join('\n'), /not decided/);
+  assert.match(problems(good.replace('- [ ] Add a stamp at the counter; the phone updates by itself (R1)', '- [ ] TODO (R1)')).join('\n'), /not decided/);
+});
+
+test('blocker numbers must be real issue numbers', () => {
+  const huge = '9'.repeat(309);
+  assert.match(problems(good.replace('needs: 41, 42', `needs: ${huge} released`)).join('\n'), /needs must be issue numbers/);
+  assert.match(problems(good.replace('needs: 41, 42', `needs: ${huge}`)).join('\n'), /needs must be issue numbers/);
+  assert.match(problems(good.replace('needs: 41, 42', 'needs: 0')).join('\n'), /needs must be issue numbers/);
+});
