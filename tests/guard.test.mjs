@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { root, repoWorld, git } from './helpers.mjs';
@@ -21,8 +21,11 @@ const blocked = [
   'git -c core.hooksPath=/dev/null push origin HEAD:batch/x', 'git push --no-verif origin card/1-a', 'git push --forc origin card/1-a',
   'bash -c "gh pr merge 5"', "sh -c 'git push origin main'", 'eval "vercel --prod"', 'env git push origin main', 'command git push origin main',
   'npx vercel --prod', 'pnpm dlx vercel --prod', 'bunx wrangler deploy', 'FOO=1 env BAR=2 git push -f',
+  'gh pr "merge" 12 --merge', 'git push "--no-verify" origin card/1-a', "git push origin 'HEAD:main'", 'env -u GH_DEBUG gh pr merge 12 --merge',
+  'env -S "gh pr merge 1"', 'sudo -u me git push origin main', 'echo "$(gh pr merge 1)"', 'timeout 10 gh pr merge 1', 'gh pr -R o/r merge 1',
 ];
-const passes = ['git push -u origin card/1-a', 'git status', 'gh pr view 12', 'npm test', 'git log main..HEAD', 'echo "do not merge to main"'];
+const passes = ['git push -u origin card/1-a', 'git status', 'gh pr view 12', 'npm test', 'git log main..HEAD', 'echo "do not merge to main"',
+  "git commit -F - <<'EOF'\nfix: x\n\ngit push origin main\nEOF", 'gh pr create --title "merge the forms"', 'git commit -m "gh pr merge is not for cards"'];
 
 test('card sessions cannot reach main, merge, deploy or loosen the guard', () => {
   for (const command of blocked) {
@@ -65,6 +68,7 @@ test('a card worktree can push only its card branch, and the project hook still 
   chmodSync(hook, 0o755);
   const wt = join(w.dir, 'worktrees/me-project-1');
   w.git('worktree', 'add', '-q', '-b', 'card/1-a', wt, 'main');
+  writeFileSync(join(wt, '.flow-card.json'), JSON.stringify({ branch: 'card/1-a' }));
   installPrePush(wt);
   installPrePush(wt); // twice must not chain the hook to itself
   const push = (...args) => spawnSync('git', ['push', '-q', 'origin', ...args], { cwd: wt, encoding: 'utf8' });
@@ -76,6 +80,8 @@ test('a card worktree can push only its card branch, and the project hook still 
   assert.ok(existsSync(marker), 'the project pre-push hook ran');
 
   assert.notEqual(push('HEAD:main').status, 0);
+  assert.notEqual(push('HEAD:card/2-b').status, 0, 'another card branch');
+  assert.match(readFileSync(join(w.dir, 'hooks/pre-push'), 'utf8'), /^#!\/bin\/sh/, 'the launcher works on every Node 22');
   assert.notEqual(push(':card/1-a').status, 0);
   git(wt, 'tag', 'v1');
   assert.notEqual(push('v1').status, 0);

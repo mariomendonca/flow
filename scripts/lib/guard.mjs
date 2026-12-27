@@ -16,21 +16,103 @@ const real = (path) => {
 };
 const within = (path, folder) => [folder, real(folder)].some((f) => path === f || path.startsWith(`${f}/`));
 
-// Quoted text is an argument, not a command: `echo "do not merge to main"` is harmless.
-const unquote = (command) => command.replace(/'[^']*'|"(?:[^"\\]|\\.)*"/g, 'Q');
-const parts = (command) => unquote(command).split(/&&|\|\||;|\||\n|\$\(|`/).map((p) => p.trim().split(/\s+/).filter(Boolean)).filter((t) => t.length);
+// Splits a shell command into simple commands, each a list of words with quotes removed.
+// Quoted text stays one word, so `echo "do not merge to main"` is an echo and `gh pr "merge"` is still a merge.
+// Here-document bodies are text, not commands.
+function commands(text) {
+  const list = [];
+  let words = [];
+  let word = null;
+  let quote = null;
+  let heredoc = null;
+  const endWord = () => {
+    if (word !== null) words.push(word);
+    word = null;
+  };
+  const endCommand = () => {
+    endWord();
+    if (words.length) list.push(words);
+    words = [];
+  };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quote) {
+      if (c === quote) quote = null;
+      else if (c === '\\' && quote === '"' && i + 1 < text.length) word += text[++i];
+      else word += c;
+      continue;
+    }
+    if (c === "'" || c === '"') {
+      quote = c;
+      word ??= '';
+    } else if (c === '\\' && i + 1 < text.length) {
+      word = (word ?? '') + text[++i];
+    } else if (c === '\n') {
+      endCommand();
+      if (heredoc) {
+        const end = text.indexOf(`\n${heredoc}\n`, i - 1);
+        const last = text.endsWith(`\n${heredoc}`) ? text.length - heredoc.length - 1 : -1;
+        const stop = end >= 0 ? end : last;
+        i = stop >= 0 ? stop + heredoc.length + 1 : text.length;
+        heredoc = null;
+      }
+    } else if (text.startsWith('<<', i)) {
+      endWord();
+      const match = text.slice(i).match(/^<<-?\s*(['"]?)(\w+)\1/);
+      if (match) {
+        heredoc = match[2];
+        i += match[0].length - 1;
+      } else i++;
+    } else if (/[;&|()`]/.test(c) || (c === '$' && text[i + 1] === '(')) {
+      endCommand();
+      if (c === '$') i++;
+    } else if (/\s/.test(c)) {
+      endWord();
+    } else {
+      word = (word ?? '') + c;
+    }
+  }
+  endCommand();
+  return list;
+}
 
-// Drops what only starts another program: VAR=value, env, command, npx and the like.
-const WRAPPERS = new Set(['env', 'command', 'exec', 'sudo', 'nohup', 'time', 'eval', 'npx', 'bunx', '--']);
+// What only starts another program: VAR=value, env, sudo, npx and the like. Some of their options take a value.
+const WRAPPERS = {
+  env: ['-u', '--unset', '-C', '--chdir'],
+  sudo: ['-u', '-g', '-h', '-p', '-C', '-D', '-r', '-t', '-U'],
+  command: [], exec: ['-a'], nohup: [], time: [], nice: ['-n'], npx: ['-p', '--package'], bunx: [], '--': [],
+};
 const TWO_WORD_WRAPPERS = ['pnpm dlx', 'yarn dlx', 'npm exec', 'pnpm exec', 'yarn exec'];
-function words(tokens) {
+// Returns the real command, plus any text a wrapper will run as a command of its own.
+function unwrap(tokens) {
   let i = 0;
+  const inner = [];
   for (;;) {
     const word = tokens[i] ?? '';
-    if (/^\w+=/.test(word) || WRAPPERS.has(word) || (tokens[i - 1] === 'env' && word.startsWith('-'))) i++;
-    else if (TWO_WORD_WRAPPERS.includes(`${word} ${tokens[i + 1]}`)) i += 2;
-    else return tokens.slice(i);
+    if (/^\w+=/.test(word)) i++;
+    else if (Object.hasOwn(WRAPPERS, word)) {
+      const takesValue = WRAPPERS[word];
+      i++;
+      while (tokens[i]?.startsWith('-') && tokens[i] !== '--') {
+        if (word === 'env' && ['-S', '--split-string'].includes(tokens[i])) inner.push(tokens[++i] ?? '');
+        else if (takesValue.includes(tokens[i])) i++;
+        i++;
+      }
+      if (word === 'env') while (/^\w+=/.test(tokens[i] ?? '')) i++;
+    } else if (word === 'timeout') {
+      i++;
+      while (tokens[i]?.startsWith('-')) i += ['-s', '--signal', '-k', '--kill-after'].includes(tokens[i]) ? 2 : 1;
+      i++;
+    } else if (TWO_WORD_WRAPPERS.includes(`${word} ${tokens[i + 1]}`)) i += 2;
+    else break;
   }
+  const rest = tokens.slice(i);
+  if (/^(ba|z|da)?sh$/.test(rest[0] ?? '')) {
+    const flag = rest.findIndex((t, n) => n > 0 && /^-\w*c\w*$/.test(t));
+    if (flag > 0 && rest[flag + 1] !== undefined) inner.push(rest[flag + 1]);
+  }
+  if (rest[0] === 'eval') inner.push(rest.slice(1).join(' '));
+  return { tokens: rest, inner };
 }
 function gitSubcommand(tokens) {
   let i = 1;
@@ -52,10 +134,6 @@ const abbreviates = (token, option) => {
   return name.length >= 5 && name.startsWith('--') && option.startsWith(name);
 };
 
-// The text that `bash -c "..."` or `eval "..."` will run.
-const INNER = /\b(?:(?:ba|z|da)?sh\s+(?:-\w+\s+)*-\w*c\w*|eval)\s+(['"])((?:\\.|(?!\1).)*)\1/g;
-const innerCommands = (command) => [...command.matchAll(INNER)].map((m) => m[2]);
-
 function refuse(tokens) {
   const [cmd] = tokens;
   if (cmd === 'git') {
@@ -70,7 +148,8 @@ function refuse(tokens) {
     }
   }
   if (cmd === 'gh') {
-    if (tokens[1] === 'pr' && tokens[2] === 'merge') return 'merging a pull request';
+    const positional = tokens.filter((t, n) => !t.startsWith('-') && !['-R', '--repo'].includes(tokens[n - 1]));
+    if (positional[1] === 'pr' && positional[2] === 'merge') return 'merging a pull request';
     if (tokens[1] === 'api' && tokens.some((t) => /\/(merge|merges)$/.test(t))) return 'merging through the API';
     if (tokens[1] === 'workflow' && tokens[2] === 'run') return 'starting a workflow';
   }
@@ -98,9 +177,12 @@ export function decide({ tool_name, tool_input = {}, cwd = '' } = {}, { home = f
     const pending = [command];
     while (pending.length) {
       const text = pending.pop();
-      pending.push(...innerCommands(text));
-      for (const tokens of parts(text)) {
-        const why = refuse(words(tokens));
+      // Command substitutions inside double quotes still run.
+      pending.push(...[...text.matchAll(/\$\(([^()]*)\)/g)].map((m) => m[1]));
+      for (const words of commands(text)) {
+        const { tokens, inner } = unwrap(words);
+        pending.push(...inner);
+        const why = refuse(tokens);
         if (why) return block(why);
       }
     }
@@ -123,7 +205,9 @@ const passThrough = (name) => `#!/bin/sh\n# Installed by flow: runs the project'
 export function installPrePush(worktree) {
   const hooks = join(flowHome(), 'hooks');
   mkdirSync(hooks, { recursive: true });
-  copyFileSync(join(PLUGIN_ROOT, 'scripts/hooks/pre-push'), join(hooks, 'pre-push'));
+  // A shell launcher, because Node before 22.7 would read an extensionless file as CommonJS.
+  copyFileSync(join(PLUGIN_ROOT, 'scripts/hooks/pre-push.mjs'), join(hooks, 'pre-push.mjs'));
+  writeFileSync(join(hooks, 'pre-push'), '#!/bin/sh\nexec node "$(dirname "$0")/pre-push.mjs" "$@"\n');
   chmodSync(join(hooks, 'pre-push'), 0o755);
   for (const name of PASS_THROUGH) {
     writeFileSync(join(hooks, name), passThrough(name));
