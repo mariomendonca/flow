@@ -81,3 +81,11 @@ test('a big board can be listed', () => {
   const w = world([{ match: 'project item-list', out: { items } }], { board: true });
   assert.match(w.run('status').stdout, /Done \(400\)/);
 });
+
+test('status shows cards in columns flow does not know', () => {
+  const item = (title, s) => ({ title, status: s, content: { title, url: 'https://github.com/me/shop/issues/1', repository: 'me/shop' } });
+  const w = world([{ match: 'project item-list', out: { items: [item('A', 'Ready'), item('B', 'Todo')] } }], { board: true });
+  const r = w.run('status');
+  assert.match(r.stdout, /Todo \(1\)\n  B/);
+  assert.ok(r.stdout.indexOf('Todo') > r.stdout.indexOf('Ready'));
+});

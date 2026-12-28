@@ -28,7 +28,7 @@ The script is `node "${CLAUDE_PLUGIN_ROOT}/scripts/flow.mjs"`, called `flow` bel
    - **Decided:** only what the user decided or accepted, plus existing components to reuse. If you had to guess, it is a question, not a decision.
    - **Not now:** what the builder might be tempted to add.
    - **Proof:** which screenshots or outputs show it works.
-   - `ui: true` when a screen changes. `needs` lists the issues that must be finished first.
+   - `ui: true` when a screen changes. `needs` lists the issues that must be finished first. Write `40 released` when the card must not ship in the same batch as #40, for example when it removes something #40 replaces.
    - Never include passwords, keys or real customer data.
 
 7. **Check it:** `flow card check <file>`. Fix what it reports by improving the card, never by dressing up a guess. If the card is too big, suggest `/flow:spec`.

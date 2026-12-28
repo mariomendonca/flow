@@ -10,7 +10,7 @@ You make all the decisions first, in a short conversation. They become small, ap
                     └→ NEEDS YOU
 ```
 
-> **Status: early.** Creating cards works today. Building them automatically (the queue) comes next, so for now you start each card yourself: open Claude Code in the project and say "build card #12".
+> **Status: early.** Creating cards works, and one card can be built and checked by hand: `/flow:build 12`, then `/flow:check 12` in a new session. Running the whole queue alone comes next.
 
 ## Install
 
@@ -32,6 +32,8 @@ This also installs the outside skills listed below. Using another agent? See [AG
 | `/flow:setup` | Once per project. Writes `docs/flow.md` with commands that were proven to work, risky areas and design rules. |
 | `/flow:card <request>` | One small thing: a fix, a small feature, or an idea to save for later. |
 | `/flow:spec <feature>` | Something bigger. Works through the decisions with you and splits it into cards. |
+| `/flow:build <card>` | Builds one card in its own worktree, with its own ports and database, and opens a pull request into the batch branch. |
+| `/flow:check <card>` | In a new session: tests every "done when" in the running app and attaches screenshots to the pull request. |
 | `/flow:sync` | Update flow and its outside skills. |
 
 Skills know the process, and `docs/flow.md` in each project holds its facts. That is why the same skills work everywhere.
@@ -41,6 +43,14 @@ Skills know the process, and `docs/flow.md` in each project holds its facts. Tha
 A card cannot enter **Ready** while it has an open question, a rule that nothing proves, a "done when" that belongs to no rule, or more work than fits in one pull request. See the [example card](templates/card.md).
 
 Cards are GitHub issues, so cards in a public repository are public. Your board settings stay in `~/.flow` on your computer.
+
+## Batches and the guard
+
+Finished cards go into one batch branch per project, `batch/YYYY-MM-DD`. You test the batch and merge it into `main` yourself; flow never does.
+
+While a card is being built, a guard blocks pushes to `main`, forced pushes, merges, production deploys and changes to the guard itself. A card's worktree can push only its own `card/…` branch. The guard is a safety net against mistakes, not a security wall.
+
+Screenshots go to a separate `flow-proof` branch, so they never enter your product's history. Playwright is installed once in `~/.flow/browser`, not in your project.
 
 ## Outside skills
 

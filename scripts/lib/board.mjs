@@ -75,3 +75,14 @@ export function listBoard() {
     labels: item.labels ?? [],
   }));
 }
+
+// The saved config can outlive the board, for example when it was deleted on GitHub.
+export function boardExists(config) {
+  try {
+    gh(['project', 'view', String(config.number), '--owner', '@me', '--format', 'json']);
+    return true;
+  } catch (error) {
+    if (/could not resolve|not found/i.test(error.message)) return false;
+    throw error;
+  }
+}

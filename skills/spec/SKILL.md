@@ -44,7 +44,7 @@ Cut the work into thin slices. Each one:
 - leaves the product fit to release, even if the next card is never built
 - can be understood without the other cards
 
-Put work that makes the rest easier first, as its own card. Rename or replace shared things in steps: add the new, move the uses, remove the old.
+Put work that makes the rest easier first, as its own card. Rename or replace shared things in steps: add the new, move the uses, remove the old. The card that removes the old needs the new one released (`needs: 40 released`), so both never ship in the same batch.
 
 Show the list and adjust it until the user approves:
 
